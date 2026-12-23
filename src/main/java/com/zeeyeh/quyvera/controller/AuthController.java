@@ -1,0 +1,42 @@
+package com.zeeyeh.quyvera.controller;
+
+import cn.hutool.extra.servlet.JakartaServletUtil;
+import com.zeeyeh.quyvera.model.dto.LoginDto;
+import com.zeeyeh.quyvera.model.vo.LoginVo;
+import com.zeeyeh.quyvera.service.AuthService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
+
+import java.nio.charset.StandardCharsets;
+
+/**
+ * @author Qinloren
+ * @date 2026/12/21 16:51
+ */
+@RestController
+@RequestMapping("/api/auth")
+@RequiredArgsConstructor
+public class AuthController {
+
+    private final AuthService authService;
+
+    @PostMapping("/login")
+    public LoginVo login(@Valid @RequestBody LoginDto dto, HttpServletRequest request, HttpServletResponse response) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        response.setHeader(HttpHeaders.PRAGMA, "no-cache");
+        String clientIP = request.getRemoteAddr();
+        String userAgent = JakartaServletUtil.getHeader(request, HttpHeaders.USER_AGENT, StandardCharsets.UTF_8);
+        return authService.login(dto, userAgent, clientIP);
+    }
+
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout() {
+        authService.logout();
+    }
+}

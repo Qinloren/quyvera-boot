@@ -25,12 +25,41 @@ repositories {
 dependencies {
     implementation(libs.spring.boot.starter.webmvc)
     implementation(libs.mybatis.plus.spring.boot4.starter)
-    compileOnly(libs.lombok)
+    implementation(libs.hutool.all)
+
+    // Commons pool2
+    implementation(libs.commons.pool2)
+
+    // Jackson databind
+    implementation(libs.jackson.databind)
+
+    // Guava
+    implementation(libs.guava)
+
+    // Mapstruct Plus
+    implementation(libs.mapstruct.plus)
+    annotationProcessor(libs.mapstruct.plus.processor)
+
+    // Security
+    implementation(libs.spring.boot.starter.security)
+    implementation(libs.spring.boot.starter.security.oauth2.resource.server)
+
+    // Redis
+    implementation(libs.spring.boot.starter.data.redis)
+
+    // Validation
+    implementation(libs.spring.boot.starter.validation)
+
+    // PostgreSQL
     runtimeOnly(libs.postgresql)
 
+    // Lombok
+    compileOnly(libs.lombok)
     annotationProcessor(libs.lombok)
 
+    // Test
     testImplementation(libs.spring.boot.starter.webmvc.test)
+    testImplementation(libs.spring.security.test)
     testCompileOnly(libs.lombok)
     testRuntimeOnly(libs.junit.platform.launcher)
     testAnnotationProcessor(libs.lombok)

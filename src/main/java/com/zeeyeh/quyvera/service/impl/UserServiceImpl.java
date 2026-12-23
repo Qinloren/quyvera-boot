@@ -1,0 +1,192 @@
+package com.zeeyeh.quyvera.service.impl;
+
+import cn.hutool.core.date.DateUtil;
+import cn.hutool.core.lang.Snowflake;
+import cn.hutool.core.util.StrUtil;
+import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import com.zeeyeh.quyvera.convert.UserConvert;
+import com.zeeyeh.quyvera.event.UserSecurityChangedEvent;
+import com.zeeyeh.quyvera.mapper.UserMapper;
+import com.zeeyeh.quyvera.model.constant.ErrorCode;
+import com.zeeyeh.quyvera.model.domain.User;
+import com.zeeyeh.quyvera.model.domain.UserRef;
+import com.zeeyeh.quyvera.model.dto.UserCreateDto;
+import com.zeeyeh.quyvera.model.dto.UserUpdateDto;
+import com.zeeyeh.quyvera.model.vo.UserVo;
+import com.zeeyeh.quyvera.service.UserService;
+import com.zeeyeh.quyvera.util.BusinessAsserts;
+import com.zeeyeh.quyvera.util.UserRefQuery;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * 用户表 Service 服务接口实现
+ * @author Qinloren
+ * @date 2026-12-21 13:11:43
+ */
+@Service
+public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements UserService {
+
+    private final UserConvert userConvert;
+    private final Snowflake snowflake;
+    private final PasswordEncoder passwordEncoder;
+    private final ApplicationEventPublisher applicationEventPublisher;
+
+    public UserServiceImpl(UserConvert userConvert, Snowflake snowflake, PasswordEncoder passwordEncoder, ApplicationEventPublisher applicationEventPublisher) {
+        this.userConvert = userConvert;
+        this.snowflake = snowflake;
+        this.passwordEncoder = passwordEncoder;
+        this.applicationEventPublisher = applicationEventPublisher;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public UserVo createUser(UserCreateDto dto) {
+        BusinessAsserts.check(this.existsByUsername(dto.getUsername()), ErrorCode.USERNAME_ALREADY_EXIST);
+        BusinessAsserts.check(this.existsByEmail(dto.getEmail()), ErrorCode.EMAIL_ALREADY_EXIST);
+        BusinessAsserts.check(this.existsByPhone(dto.getPhone()), ErrorCode.PHONE_ALREADY_EXIST);
+        User user = userConvert.toEntity(dto);
+        user.setId(snowflake.nextId());
+        user.setPassword(passwordEncoder.encode(dto.getPassword()));
+        user.setCreateTime(DateUtil.date());
+        user.setUpdateTime(DateUtil.date());
+        BusinessAsserts.check(!this.save(user), ErrorCode.USER_CREATE_FAILED);
+        return userConvert.toVo(user);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public UserVo updateUser(Long userId, UserUpdateDto dto) {
+        User user = this.getById(userId);
+        BusinessAsserts.check(user == null, ErrorCode.USER_NOT_EXIST);
+        boolean isUpdateUsername = StrUtil.isNotBlank(dto.getUsername()) && !Objects.equals(dto.getUsername(), user.getUsername());
+        boolean isUpdateEmail = StrUtil.isNotBlank(dto.getEmail()) && !Objects.equals(dto.getEmail(), user.getEmail());
+        boolean isUpdatePhone = StrUtil.isNotBlank(dto.getPhone()) && !Objects.equals(dto.getPhone(), user.getPhone());
+        boolean isUpdateStatus = dto.getStatus() != null && dto.getStatus() != user.getStatus();
+        if (isUpdateUsername) {
+            BusinessAsserts.check(this.lambdaQuery()
+                    .eq(User::getUsername, dto.getUsername())
+                    .ne(User::getId, userId)
+                    .exists(), ErrorCode.USERNAME_ALREADY_EXIST);
+        }
+        if (isUpdateEmail) {
+            BusinessAsserts.check(this.lambdaQuery()
+                    .eq(User::getEmail, dto.getEmail())
+                    .ne(User::getId, userId)
+                    .exists(), ErrorCode.EMAIL_ALREADY_EXIST);
+        }
+        if (isUpdatePhone) {
+            BusinessAsserts.check(this.lambdaQuery()
+                    .eq(User::getPhone, dto.getPhone())
+                    .ne(User::getId, userId)
+                    .exists(), ErrorCode.PHONE_ALREADY_EXIST);
+        }
+        if (!isUpdateUsername && !isUpdateEmail && !isUpdatePhone && !isUpdateStatus) {
+            return userConvert.toVo(user);
+        }
+        BusinessAsserts.check(!this.lambdaUpdate()
+                .set(isUpdateUsername, User::getUsername, dto.getUsername())
+                .set(isUpdateEmail, User::getEmail, dto.getEmail())
+                .set(isUpdatePhone, User::getPhone, dto.getPhone())
+                .set(isUpdateStatus, User::getStatus, dto.getStatus())
+                .eq(User::getId, userId)
+                .setSql(isUpdateStatus || isUpdateUsername, "auth_version = auth_version + 1")
+                .update(), ErrorCode.USER_UPDATE_FAILED);
+        if (isUpdateStatus || isUpdateUsername) {
+            applicationEventPublisher.publishEvent(new UserSecurityChangedEvent(userId));
+        }
+        user = this.getById(userId);
+        return userConvert.toVo(user);
+    }
+
+    @Override
+    public UserVo getUser(UserRef ref) {
+        Long userId = this.requireUserId(ref);
+        User user = this.getById(userId);
+        BusinessAsserts.check(user == null, ErrorCode.USER_NOT_EXIST);
+        return userConvert.toVo(user);
+    }
+
+    /**
+     * 获取用户Id
+     * @param ref 用户标识
+     * @return 用户Id
+     */
+    @Override
+    public Long requireUserId(UserRef ref) {
+        if (ref instanceof UserRef.ByUserId(Long userId)) {
+            return userId;
+        }
+        User user = this.getBaseMapper().selectOne(
+                UserRefQuery.build(ref)
+                        .select(User::getId)
+        );
+        return user == null ? null : user.getId();
+    }
+
+    @Override
+    public List<UserVo> listUserByIds(Collection<Long> userIds) {
+        return userConvert.toVoList(this.listByIds(userIds));
+    }
+
+    @Override
+    public boolean verifyPassword(Long userId, String password) {
+        User user = this.getById(userId);
+        BusinessAsserts.check(user == null, ErrorCode.USER_NOT_EXIST);
+        return passwordEncoder.matches(password, user.getPassword());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void updatePassword(Long userId, String oldPassword, String newPassword) {
+        User user = this.getById(userId);
+        BusinessAsserts.check(user == null, ErrorCode.USER_NOT_EXIST);
+        BusinessAsserts.check(
+                !passwordEncoder.matches(oldPassword, user.getPassword()),
+                ErrorCode.USER_PASSWORD_ERROR
+        );
+        BusinessAsserts.check(!this.lambdaUpdate()
+                .set(User::getPassword, passwordEncoder.encode(newPassword))
+                .eq(User::getId, user.getId())
+                .eq(User::getPassword, user.getPassword())
+                .setSql("auth_version = auth_version + 1")
+                .update(), ErrorCode.USER_UPDATE_FAILED);
+        applicationEventPublisher.publishEvent(new UserSecurityChangedEvent(userId));
+    }
+
+    @Override
+    public void updateLastLogin(Long userId, String loginIp) {
+        BusinessAsserts.check(!this.lambdaUpdate()
+                .set(User::getLastLoginTime, DateUtil.date())
+                .set(User::getLastLoginIp, loginIp)
+                .eq(User::getId, userId)
+                .update(), ErrorCode.USER_UPDATE_FAILED);
+    }
+
+    @Override
+    public boolean existsByUsername(String username) {
+        return StrUtil.isNotBlank(username) && this.lambdaQuery()
+                .eq(User::getUsername, username)
+                .exists();
+    }
+
+    @Override
+    public boolean existsByPhone(String phone) {
+        return StrUtil.isNotBlank(phone) && this.lambdaQuery()
+                .eq(User::getPhone, phone)
+                .exists();
+    }
+
+    @Override
+    public boolean existsByEmail(String email) {
+        return StrUtil.isNotBlank(email) && this.lambdaQuery()
+                .eq(User::getEmail, email)
+                .exists();
+    }
+}

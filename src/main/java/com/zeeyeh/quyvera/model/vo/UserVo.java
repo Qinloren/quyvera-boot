@@ -1,0 +1,65 @@
+package com.zeeyeh.quyvera.model.vo;
+
+import com.zeeyeh.quyvera.model.enums.UserStatus;
+import lombok.Data;
+
+import java.util.Date;
+
+/**
+ * 用户响应对象
+ * @author Qinloren
+ * @date 2026/12/21 14:15
+ */
+@Data
+public class UserVo {
+
+    /**
+     * 用户Id
+     */
+    private Long id;
+
+    /**
+     * 用户名
+     */
+    private String username;
+
+    /**
+     * 手机号
+     */
+    private String phone;
+
+    /**
+     *
+     */
+    private String email;
+
+    /**
+     * 状态
+     */
+    private UserStatus status;
+
+    /**
+     * 注册IP
+     */
+    private String registerIp;
+
+    /**
+     * 最后登录时间
+     */
+    private Date lastLoginTime;
+
+    /**
+     * 最后登录Ip
+     */
+    private String lastLoginIp;
+
+    /**
+     * 创建时间
+     */
+    private Date createTime;
+
+    /**
+     * 更新时间
+     */
+    private Date updateTime;
+}
