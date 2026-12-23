@@ -2,6 +2,8 @@ package com.zeeyeh.quyvera.handler;
 
 import cn.hutool.core.util.RandomUtil;
 import com.zeeyeh.quyvera.exceptions.BusinessException;
+import com.zeeyeh.quyvera.exceptions.CaptchaVerificationException;
+import com.zeeyeh.quyvera.exceptions.EmailCodeException;
 import com.zeeyeh.quyvera.exceptions.LoginRateLimitException;
 import com.zeeyeh.quyvera.model.domain.Result;
 import jakarta.servlet.http.HttpServletRequest;
@@ -40,6 +42,11 @@ public class UnifiedExceptionHandler {
                 : Result.any(code, e.getMessage(), null);
 
         return ResponseEntity.ok(result);
+    }
+
+    @ExceptionHandler({CaptchaVerificationException.class, EmailCodeException.class})
+    public ResponseEntity<Result<Void>> handleVerificationFailure(RuntimeException e) {
+        return response(HttpStatus.BAD_REQUEST, e.getMessage());
     }
 
     @ExceptionHandler(AuthenticationServiceException.class)

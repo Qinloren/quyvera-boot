@@ -1,7 +1,9 @@
 package com.zeeyeh.quyvera.service;
 
 import com.zeeyeh.quyvera.model.dto.LoginDto;
+import com.zeeyeh.quyvera.model.dto.UserRegisterDto;
 import com.zeeyeh.quyvera.model.vo.LoginVo;
+import com.zeeyeh.quyvera.model.vo.RegisterVo;
 
 /**
  * 认证 Service服务接口
@@ -18,6 +20,14 @@ public interface AuthService {
      * @return 登录结果
      */
     LoginVo login(LoginDto dto, String deviceName, String ip);
+
+    /**
+     * 注册
+     * @param dto 注册请求参数
+     * @param ip 请求ip
+     * @return 注册结果
+     */
+    RegisterVo register(UserRegisterDto dto, String ip);
 
     /**
      * 退出登录

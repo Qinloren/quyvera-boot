@@ -2,6 +2,7 @@ package com.zeeyeh.quyvera.convert;
 
 import com.zeeyeh.quyvera.model.domain.User;
 import com.zeeyeh.quyvera.model.dto.UserCreateDto;
+import com.zeeyeh.quyvera.model.vo.RegisterVo;
 import com.zeeyeh.quyvera.model.vo.UserVo;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -28,6 +29,8 @@ public interface UserConvert {
     @Mapping(target = "lastLoginIp", ignore = true)
     @Mapping(target = "createTime", ignore = true)
     @Mapping(target = "updateTime", ignore = true)
+    @Mapping(target = "emailVerified", ignore = true)
+    @Mapping(target = "authVersion", ignore = true)
     @Mapping(target = "deleted", ignore = true)
     User toEntity(UserCreateDto dto);
 
@@ -37,6 +40,13 @@ public interface UserConvert {
      * @return 用户响应对象
      */
     UserVo toVo(User user);
+
+    /**
+     * 将用户响应对象转换为注册响应对象
+     * @param userVo 用户响应对象
+     * @return 注册响应对象
+     */
+    RegisterVo toRegisterVo(UserVo userVo);
 
     /**
      * 将用户数据库实体对象列表转换为用户响应对象列表

@@ -11,7 +11,9 @@ import com.zeeyeh.quyvera.model.constant.ErrorCode;
 import com.zeeyeh.quyvera.model.domain.User;
 import com.zeeyeh.quyvera.model.domain.UserRef;
 import com.zeeyeh.quyvera.model.dto.UserCreateDto;
+import com.zeeyeh.quyvera.model.dto.UserRegisterDto;
 import com.zeeyeh.quyvera.model.dto.UserUpdateDto;
+import com.zeeyeh.quyvera.model.enums.UserStatus;
 import com.zeeyeh.quyvera.model.vo.UserVo;
 import com.zeeyeh.quyvera.service.UserService;
 import com.zeeyeh.quyvera.util.BusinessAsserts;
@@ -62,6 +64,31 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    public UserVo registerUser(UserRegisterDto dto, String registerIp) {
+        String email = dto.getEmail().trim().toLowerCase(java.util.Locale.ROOT);
+        BusinessAsserts.check(this.existsByUsername(dto.getUsername()), ErrorCode.USERNAME_ALREADY_EXIST);
+        BusinessAsserts.check(this.lambdaQuery().apply("LOWER(email) = {0}", email).exists(), ErrorCode.EMAIL_ALREADY_EXIST);
+        BusinessAsserts.check(this.existsByPhone(dto.getPhone()), ErrorCode.PHONE_ALREADY_EXIST);
+
+        User user = new User();
+        user.setId(snowflake.nextId());
+        user.setUsername(dto.getUsername().trim());
+        user.setPassword(passwordEncoder.encode(dto.getPassword()));
+        user.setEmail(email);
+        user.setPhone(StrUtil.isBlank(dto.getPhone()) ? null : dto.getPhone().trim());
+        user.setEmailVerified(true);
+        user.setStatus(UserStatus.NORMAL);
+        user.setRegisterIp(registerIp);
+        user.setAuthVersion(0L);
+        user.setDeleted(false);
+        user.setCreateTime(DateUtil.date());
+        user.setUpdateTime(DateUtil.date());
+        BusinessAsserts.check(!this.save(user), ErrorCode.USER_CREATE_FAILED);
+        return userConvert.toVo(user);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
     public UserVo updateUser(Long userId, UserUpdateDto dto) {
         User user = this.getById(userId);
         BusinessAsserts.check(user == null, ErrorCode.USER_NOT_EXIST);
@@ -77,7 +104,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         }
         if (isUpdateEmail) {
             BusinessAsserts.check(this.lambdaQuery()
-                    .eq(User::getEmail, dto.getEmail())
+                    .apply("LOWER(email) = {0}", dto.getEmail().trim().toLowerCase(java.util.Locale.ROOT))
                     .ne(User::getId, userId)
                     .exists(), ErrorCode.EMAIL_ALREADY_EXIST);
         }
@@ -92,13 +119,14 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         }
         BusinessAsserts.check(!this.lambdaUpdate()
                 .set(isUpdateUsername, User::getUsername, dto.getUsername())
-                .set(isUpdateEmail, User::getEmail, dto.getEmail())
+                .set(isUpdateEmail, User::getEmail, dto.getEmail() == null ? null : dto.getEmail().trim().toLowerCase(java.util.Locale.ROOT))
+                .set(isUpdateEmail, User::getEmailVerified, false)
                 .set(isUpdatePhone, User::getPhone, dto.getPhone())
                 .set(isUpdateStatus, User::getStatus, dto.getStatus())
                 .eq(User::getId, userId)
-                .setSql(isUpdateStatus || isUpdateUsername, "auth_version = auth_version + 1")
+                .setSql(isUpdateStatus || isUpdateUsername || isUpdateEmail, "auth_version = auth_version + 1")
                 .update(), ErrorCode.USER_UPDATE_FAILED);
-        if (isUpdateStatus || isUpdateUsername) {
+        if (isUpdateStatus || isUpdateUsername || isUpdateEmail) {
             applicationEventPublisher.publishEvent(new UserSecurityChangedEvent(userId));
         }
         user = this.getById(userId);

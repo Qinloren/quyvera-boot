@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.spring.service.IService;
 import com.zeeyeh.quyvera.model.domain.User;
 import com.zeeyeh.quyvera.model.domain.UserRef;
 import com.zeeyeh.quyvera.model.dto.UserCreateDto;
+import com.zeeyeh.quyvera.model.dto.UserRegisterDto;
 import com.zeeyeh.quyvera.model.dto.UserUpdateDto;
 import com.zeeyeh.quyvera.model.vo.UserVo;
 
@@ -23,6 +24,14 @@ public interface UserService extends IService<User> {
      * @return 用户信息
      */
     UserVo createUser(UserCreateDto dto);
+
+    /**
+     * 注册
+     * @param dto 注册参数
+     * @param registerIp 注册ip
+     * @return 注册后的用户信息
+     */
+    UserVo registerUser(UserRegisterDto dto, String registerIp);
 
     /**
      * 更新用户信息

@@ -1,6 +1,7 @@
 package com.zeeyeh.quyvera.service.impl;
 
 import cn.hutool.crypto.digest.DigestUtil;
+import com.zeeyeh.quyvera.config.properties.CaptchaProperties;
 import com.zeeyeh.quyvera.config.properties.LoginProtectionProperties;
 import com.zeeyeh.quyvera.exceptions.LoginRateLimitException;
 import com.zeeyeh.quyvera.service.LoginProtectionService;
@@ -31,6 +32,7 @@ public class LoginProtectionServiceImpl implements LoginProtectionService {
     private final StringRedisTemplate redisTemplate;
 
     private final LoginProtectionProperties properties;
+    private final CaptchaProperties captchaProperties;
 
     @Override
     public void checkIp(String ip) {
@@ -57,6 +59,18 @@ public class LoginProtectionServiceImpl implements LoginProtectionService {
                 );
             }
         } catch (DataAccessException e) {
+            throw unavailable(e);
+        }
+    }
+
+    @Override
+    public boolean isCaptchaRequired(String ip) {
+        if (!properties.isEnabled()) return false;
+        String key = IP_PREFIX + DigestUtil.sha256Hex(ip == null || ip.isBlank() ? "unknown" : ip);
+        try {
+            String value = redisTemplate.opsForValue().get(key);
+            return value != null && Long.parseLong(value) >= captchaProperties.getLoginRequiredAfterIpAttempts();
+        } catch (DataAccessException | NumberFormatException e) {
             throw unavailable(e);
         }
     }

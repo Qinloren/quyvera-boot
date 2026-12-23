@@ -32,6 +32,9 @@ public class LoginDto {
     @Size(max = 72, message = "密码长度超出限制")
     private String password;
 
+    @ToString.Exclude
+    private String captchaToken;
+
     @AssertTrue(message = "密码不能超过72个字节大小")
     public boolean isPasswordLengthValid() {
         return password == null || password.getBytes(StandardCharsets.UTF_8).length <= 72;

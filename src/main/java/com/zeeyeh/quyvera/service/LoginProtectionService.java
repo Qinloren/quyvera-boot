@@ -10,6 +10,8 @@ public interface LoginProtectionService {
      */
     void checkIp(String ip);
 
+    boolean isCaptchaRequired(String ip);
+
     /**
      * 检查指定账号是否允许继续尝试登录。
      */

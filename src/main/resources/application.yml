@@ -1,6 +1,25 @@
 spring:
   application:
     name: ${APP_NAME:quyvera-boot}
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+#          auth: true
+#          starttls:
+#            enable: true
+#            required: true
+          auth: false
+          starttls:
+            enable: false
+            required: false
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/quyvera}
     username: ${DB_USERNAME:postgres}
@@ -57,3 +76,22 @@ quyvera:
       account-max-failures: ${APP_AUTH_LOGIN_ACCOUNT_MAX_FAILURES:5}
       # 账号窗口时间
       account-window: ${APP_AUTH_LOGIN_ACCOUNT_WINDOW:15m}
+    registration:
+      enabled: ${APP_REGISTRATION_ENABLED:true}
+      ip-max-attempts: ${APP_REGISTER_IP_MAX_ATTEMPTS:10}
+      ip-window: ${APP_REGISTER_IP_WINDOW:1h}
+      email-code-ttl: ${APP_EMAIL_CODE_TTL:5m}
+      email-resend-interval: ${APP_EMAIL_RESEND_INTERVAL:60s}
+      email-ip-max-sends: ${APP_EMAIL_IP_MAX_SENDS:5}
+      email-ip-window: ${APP_EMAIL_IP_WINDOW:1h}
+      email-code-length: 6
+      code-pepper: ${APP_EMAIL_CODE_PEPPER:}
+      from-address: ${MAIL_FROM:${MAIL_USERNAME:}}
+  security:
+    captcha:
+      enabled: ${APP_CAPTCHA_ENABLED:true}
+      site-key: ${APP_CAPTCHA_SITE_KEY:}
+      secret-key: ${APP_CAPTCHA_SECRET_KEY:}
+      verify-url: ${APP_CAPTCHA_VERIFY_URL:https://challenges.cloudflare.com/turnstile/v0/siteverify}
+      expected-hostname: ${APP_CAPTCHA_EXPECTED_HOSTNAME:}
+      login-required-after-ip-attempts: ${APP_CAPTCHA_LOGIN_THRESHOLD:5}

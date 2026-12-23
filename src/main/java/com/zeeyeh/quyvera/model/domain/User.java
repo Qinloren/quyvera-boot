@@ -56,6 +56,10 @@ public class User implements Serializable {
     @TableField(value = "email")
     private String email;
 
+    /** 邮箱是否已验证 */
+    @TableField(value = "email_verified")
+    private Boolean emailVerified;
+
     /**
      * 状态
      */

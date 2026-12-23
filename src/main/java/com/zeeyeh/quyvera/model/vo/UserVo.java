@@ -34,6 +34,11 @@ public class UserVo {
     private String email;
 
     /**
+     * 邮箱是否已验证
+     */
+    private Boolean emailVerified;
+
+    /**
      * 状态
      */
     private UserStatus status;
