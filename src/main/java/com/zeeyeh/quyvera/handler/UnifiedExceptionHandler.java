@@ -35,31 +35,11 @@ public class UnifiedExceptionHandler {
             BusinessException e
     ) {
         Integer code = e.getCode();
-
-        HttpStatus status = code == null
-                ? HttpStatus.BAD_REQUEST
-                : switch (code) {
-            case 31001, 31002, 31003 ->
-                    HttpStatus.CONFLICT;
-
-            case 31004 ->
-                    HttpStatus.NOT_FOUND;
-
-            case 31005, 31006 ->
-                    HttpStatus.INTERNAL_SERVER_ERROR;
-
-            case 31007 ->
-                    HttpStatus.BAD_REQUEST;
-
-            default ->
-                    HttpStatus.BAD_REQUEST;
-        };
-
         Result<Void> result = code == null
                 ? Result.error(e.getMessage())
                 : Result.any(code, e.getMessage(), null);
 
-        return ResponseEntity.status(status).body(result);
+        return ResponseEntity.ok(result);
     }
 
     @ExceptionHandler(AuthenticationServiceException.class)

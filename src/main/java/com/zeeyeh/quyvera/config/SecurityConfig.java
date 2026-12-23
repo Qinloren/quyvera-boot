@@ -1,5 +1,6 @@
 package com.zeeyeh.quyvera.config;
 
+import com.zeeyeh.quyvera.config.properties.AuthProperties;
 import com.zeeyeh.quyvera.handler.RedisOpaqueTokenIntrospector;
 import com.zeeyeh.quyvera.security.ProtectedDaoAuthenticationProvider;
 import com.zeeyeh.quyvera.service.LoginProtectionService;
@@ -37,7 +38,12 @@ import java.util.List;
 public class SecurityConfig {
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, RedisOpaqueTokenIntrospector introspector, AuthenticationEntryPoint authenticationEntryPoint, AccessDeniedHandler accessDeniedHandler) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, RedisOpaqueTokenIntrospector introspector, AuthenticationEntryPoint authenticationEntryPoint, AccessDeniedHandler accessDeniedHandler, AuthProperties authProperties) throws Exception {
+        if (!authProperties.isEnabled()) {
+            return http.csrf(AbstractHttpConfigurer::disable)
+                    .cors(Customizer.withDefaults())
+                    .authorizeHttpRequests(auth -> auth.anyRequest().permitAll()).build();
+        }
         return http.csrf(AbstractHttpConfigurer::disable)
                 .cors(Customizer.withDefaults())
                 .formLogin(AbstractHttpConfigurer::disable)

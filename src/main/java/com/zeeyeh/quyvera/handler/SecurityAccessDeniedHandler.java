@@ -28,7 +28,7 @@ public class SecurityAccessDeniedHandler implements AccessDeniedHandler {
         response.getWriter().write(
                 jsonMapper.writeValueAsString(
                         Map.of(
-                                "code", 403,
+                                "code", -1,
                                 "message", "没有访问权限"
                         )
                 )

@@ -36,7 +36,7 @@ public class SecurityAuthenticationEntryPoint implements AuthenticationEntryPoin
         response.getWriter().write(
                 jsonMapper.writeValueAsString(
                         Map.of(
-                                "code", status,
+                                "code", -1,
                                 "message", message
                         )
                 )

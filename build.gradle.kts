@@ -30,8 +30,8 @@ dependencies {
     // Commons pool2
     implementation(libs.commons.pool2)
 
-    // Jackson databind
-    implementation(libs.jackson.databind)
+//    // Jackson databind
+//    implementation(libs.jackson.databind)
 
     // Guava
     implementation(libs.guava)
