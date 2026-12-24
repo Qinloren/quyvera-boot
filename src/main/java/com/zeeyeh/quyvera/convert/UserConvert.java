@@ -50,8 +50,8 @@ public interface UserConvert {
 
     /**
      * 将用户数据库实体对象列表转换为用户响应对象列表
-     * @param user 用户数据库实体对象列表
+     * @param users 用户数据库实体对象列表
      * @return 用户响应对象列表
      */
-    List<UserVo> toVoList(List<User> user);
+    List<UserVo> toVoList(List<User> users);
 }

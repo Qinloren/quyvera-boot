@@ -3,7 +3,7 @@ package com.zeeyeh.quyvera.model.vo;
 import com.zeeyeh.quyvera.model.enums.UserStatus;
 import lombok.Data;
 
-import java.util.Date;
+import java.time.OffsetDateTime;
 
 /**
  * 用户响应对象
@@ -51,7 +51,7 @@ public class UserVo {
     /**
      * 最后登录时间
      */
-    private Date lastLoginTime;
+    private OffsetDateTime lastLoginTime;
 
     /**
      * 最后登录Ip
@@ -61,10 +61,10 @@ public class UserVo {
     /**
      * 创建时间
      */
-    private Date createTime;
+    private OffsetDateTime createTime;
 
     /**
      * 更新时间
      */
-    private Date updateTime;
+    private OffsetDateTime updateTime;
 }

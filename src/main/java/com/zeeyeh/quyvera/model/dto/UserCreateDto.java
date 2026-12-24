@@ -1,5 +1,6 @@
 package com.zeeyeh.quyvera.model.dto;
 
+import com.zeeyeh.quyvera.model.domain.User;
 import com.zeeyeh.quyvera.model.enums.UserStatus;
 import io.github.linpeilie.annotations.AutoMapper;
 import jakarta.validation.constraints.*;
@@ -16,7 +17,7 @@ import java.nio.charset.StandardCharsets;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@AutoMapper(target = UserCreateDto.class)
+@AutoMapper(target = User.class)
 public class UserCreateDto {
 
     /**

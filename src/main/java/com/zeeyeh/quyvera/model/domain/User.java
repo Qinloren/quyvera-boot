@@ -12,7 +12,7 @@ import lombok.ToString;
 
 import java.io.Serial;
 import java.io.Serializable;
-import java.util.Date;
+import java.time.OffsetDateTime;
 
 /**
  * 用户表
@@ -76,7 +76,7 @@ public class User implements Serializable {
      * 最后登录时间
      */
     @TableField(value = "last_login_time")
-    private Date lastLoginTime;
+    private OffsetDateTime lastLoginTime;
 
     /**
      * 最后登录Ip
@@ -88,13 +88,13 @@ public class User implements Serializable {
      * 创建时间
      */
     @TableField(value = "create_time")
-    private Date createTime;
+    private OffsetDateTime createTime;
 
     /**
      * 更新时间
      */
     @TableField(value = "update_time")
-    private Date updateTime;
+    private OffsetDateTime updateTime;
 
     /**
      * 认证版本

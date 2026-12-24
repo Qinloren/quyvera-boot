@@ -17,12 +17,13 @@ import com.zeeyeh.quyvera.model.enums.UserStatus;
 import com.zeeyeh.quyvera.model.vo.UserVo;
 import com.zeeyeh.quyvera.service.UserService;
 import com.zeeyeh.quyvera.util.BusinessAsserts;
-import com.zeeyeh.quyvera.util.UserRefQuery;
+import com.zeeyeh.quyvera.util.query.UserRefQuery;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
@@ -56,8 +57,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         User user = userConvert.toEntity(dto);
         user.setId(snowflake.nextId());
         user.setPassword(passwordEncoder.encode(dto.getPassword()));
-        user.setCreateTime(DateUtil.date());
-        user.setUpdateTime(DateUtil.date());
+        user.setCreateTime(OffsetDateTime.now());
+        user.setUpdateTime(OffsetDateTime.now());
         BusinessAsserts.check(!this.save(user), ErrorCode.USER_CREATE_FAILED);
         return userConvert.toVo(user);
     }
@@ -81,8 +82,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         user.setRegisterIp(registerIp);
         user.setAuthVersion(0L);
         user.setDeleted(false);
-        user.setCreateTime(DateUtil.date());
-        user.setUpdateTime(DateUtil.date());
+        user.setCreateTime(OffsetDateTime.now());
+        user.setUpdateTime(OffsetDateTime.now());
         BusinessAsserts.check(!this.save(user), ErrorCode.USER_CREATE_FAILED);
         return userConvert.toVo(user);
     }
@@ -151,10 +152,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         if (ref instanceof UserRef.ByUserId(Long userId)) {
             return userId;
         }
-        User user = this.getBaseMapper().selectOne(
-                UserRefQuery.build(ref)
-                        .select(User::getId)
-        );
+        User user = this.getBaseMapper().selectOne(UserRefQuery.build(ref).select(User::getId));
         return user == null ? null : user.getId();
     }
 

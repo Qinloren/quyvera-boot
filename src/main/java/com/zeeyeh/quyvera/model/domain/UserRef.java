@@ -11,7 +11,6 @@ import java.util.regex.Pattern;
  */
 public interface UserRef {
 
-    Pattern EMAIL_PATTERN = Pattern.compile("^[a-zA-Z0-9_-]+@[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)+$");
     Pattern PHONE_PATTERN = Pattern.compile("^1[3-9]\\d{9}$");
 
     record ByUserId (Long userId) implements UserRef {

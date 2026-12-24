@@ -1,4 +1,4 @@
-package com.zeeyeh.quyvera.util;
+package com.zeeyeh.quyvera.util.query;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zeeyeh.quyvera.exceptions.BusinessException;

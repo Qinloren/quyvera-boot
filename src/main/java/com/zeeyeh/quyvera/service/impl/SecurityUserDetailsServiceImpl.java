@@ -5,7 +5,7 @@ import com.zeeyeh.quyvera.model.domain.User;
 import com.zeeyeh.quyvera.model.domain.UserRef;
 import com.zeeyeh.quyvera.service.SecurityUserDetailsService;
 import com.zeeyeh.quyvera.service.UserService;
-import com.zeeyeh.quyvera.util.UserRefQuery;
+import com.zeeyeh.quyvera.util.query.UserRefQuery;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;

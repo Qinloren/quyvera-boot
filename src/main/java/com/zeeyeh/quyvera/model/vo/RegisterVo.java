@@ -5,7 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.util.Date;
+import java.time.OffsetDateTime;
 
 @Data
 @NoArgsConstructor
@@ -50,7 +50,7 @@ public class RegisterVo {
     /**
      * 最后登录时间
      */
-    private Date lastLoginTime;
+    private OffsetDateTime lastLoginTime;
 
     /**
      * 最后登录Ip
@@ -60,10 +60,10 @@ public class RegisterVo {
     /**
      * 创建时间
      */
-    private Date createTime;
+    private OffsetDateTime createTime;
 
     /**
      * 更新时间
      */
-    private Date updateTime;
+    private OffsetDateTime updateTime;
 }
