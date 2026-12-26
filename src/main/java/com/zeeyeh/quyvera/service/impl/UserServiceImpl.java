@@ -9,7 +9,7 @@ import com.zeeyeh.quyvera.event.UserSecurityChangedEvent;
 import com.zeeyeh.quyvera.mapper.UserMapper;
 import com.zeeyeh.quyvera.model.constant.ErrorCode;
 import com.zeeyeh.quyvera.model.domain.User;
-import com.zeeyeh.quyvera.model.domain.UserRef;
+import com.zeeyeh.quyvera.model.domain.ref.UserRef;
 import com.zeeyeh.quyvera.model.dto.UserCreateDto;
 import com.zeeyeh.quyvera.model.dto.UserRegisterDto;
 import com.zeeyeh.quyvera.model.dto.UserUpdateDto;

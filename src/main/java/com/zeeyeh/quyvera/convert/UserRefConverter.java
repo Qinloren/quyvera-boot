@@ -1,6 +1,6 @@
 package com.zeeyeh.quyvera.convert;
 
-import com.zeeyeh.quyvera.model.domain.UserRef;
+import com.zeeyeh.quyvera.model.domain.ref.UserRef;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.stereotype.Component;
 

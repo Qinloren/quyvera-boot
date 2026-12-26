@@ -2,7 +2,7 @@ package com.zeeyeh.quyvera.service.impl;
 
 import com.zeeyeh.quyvera.model.domain.SecurityUser;
 import com.zeeyeh.quyvera.model.domain.User;
-import com.zeeyeh.quyvera.model.domain.UserRef;
+import com.zeeyeh.quyvera.model.domain.ref.UserRef;
 import com.zeeyeh.quyvera.service.SecurityUserDetailsService;
 import com.zeeyeh.quyvera.service.UserService;
 import com.zeeyeh.quyvera.util.query.UserRefQuery;

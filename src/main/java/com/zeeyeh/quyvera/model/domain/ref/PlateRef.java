@@ -1,4 +1,4 @@
-package com.zeeyeh.quyvera.model.domain;
+package com.zeeyeh.quyvera.model.domain.ref;
 
 import cn.hutool.core.util.StrUtil;
 import com.fasterxml.jackson.annotation.JsonCreator;

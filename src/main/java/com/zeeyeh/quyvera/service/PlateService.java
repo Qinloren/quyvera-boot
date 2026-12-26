@@ -3,7 +3,7 @@ package com.zeeyeh.quyvera.service;
 import com.baomidou.mybatisplus.spring.service.IService;
 import com.zeeyeh.quyvera.model.domain.PageResult;
 import com.zeeyeh.quyvera.model.domain.Plate;
-import com.zeeyeh.quyvera.model.domain.PlateRef;
+import com.zeeyeh.quyvera.model.domain.ref.PlateRef;
 import com.zeeyeh.quyvera.model.dto.PlateCreateDto;
 import com.zeeyeh.quyvera.model.dto.PlatePageQueryDto;
 import com.zeeyeh.quyvera.model.dto.PlateUpdateDto;

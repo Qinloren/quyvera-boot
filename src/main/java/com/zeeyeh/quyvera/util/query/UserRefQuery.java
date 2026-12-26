@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zeeyeh.quyvera.exceptions.BusinessException;
 import com.zeeyeh.quyvera.model.constant.ErrorCode;
 import com.zeeyeh.quyvera.model.domain.User;
-import com.zeeyeh.quyvera.model.domain.UserRef;
+import com.zeeyeh.quyvera.model.domain.ref.UserRef;
 
 /**
  * @author Qinloren

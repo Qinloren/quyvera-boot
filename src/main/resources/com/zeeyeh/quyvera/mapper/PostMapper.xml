@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zeeyeh.quyvera.mapper.PostMapper">
+
+    <resultMap id="BaseResultMap" type="com.zeeyeh.quyvera.model.domain.Post">
+            <id property="id" column="id" />
+            <result property="userId" column="user_id" />
+            <result property="plateId" column="plate_id" />
+            <result property="title" column="title" />
+            <result property="summary" column="summary" />
+            <result property="postTypeId" column="post_type_id" />
+            <result property="status" column="status" />
+            <result property="isTop" column="is_top" />
+            <result property="isEssence" column="is_essence" />
+            <result property="isLocked" column="is_locked" />
+            <result property="viewCount" column="view_count" />
+            <result property="likeCount" column="like_count" />
+            <result property="commentCount" column="comment_count" />
+            <result property="favoriteCount" column="favorite_count" />
+            <result property="createTime" column="create_time" />
+            <result property="updateTime" column="update_time" />
+            <result property="deleted" column="deleted" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,user_id,plate_id,title,summary,post_type_id,
+        status,is_top,is_essence,is_locked,view_count,
+        like_count,comment_count,favorite_count,create_time,update_time,
+        deleted,content
+    </sql>
+
+    <update id="incrementStatCount">
+        UPDATE qy_posts
+        SET
+        <choose>
+            <when test="type.getValue() == 0'">
+                view_count = view_count + 1
+            </when>
+            <when test="type.getValue() == 1">
+                like_count = like_count + 1
+            </when>
+            <when test="type.getValue() == 2">
+                comment_count = comment_count + 1
+            </when>
+            <when test="type.getValue() == 3">
+                favorite_count = favorite_count + 1
+            </when>
+            <otherwise>
+                id = id
+            </otherwise>
+        </choose>
+        where id = #{postId} and deleted = false
+    </update>
+
+    <update id="decrementStatCount">
+        update qy_posts
+        set
+        <choose>
+            <when test="type.getValue() == 0'">
+                view_count = greatest(view_count - 1, 0)
+            </when>
+            <when test="type.getValue() == 1">
+                like_count = greatest(like_count - 1, 0)
+            </when>
+            <when test="type.getValue() == 2">
+                comment_count = greatest(comment_count - 1, 0)
+            </when>
+            <when test="type.getValue() == 3">
+                favorite_count = greatest(favorite_count - 1, 0)
+            </when>
+            <otherwise>
+                id = id
+            </otherwise>
+        </choose>
+        where id = #{postId} and deleted = false
+    </update>
+
+    <update id="updateMetaFlag">
+        UPDATE qy_posts
+        SET
+        <choose>
+            <when test="type.getValue() == 0">
+                is_top = #{enabled}
+            </when>
+            <when test="type.getValue() == 1">
+                is_essence = #{enabled}
+            </when>
+            <when test="type.getValue() == 2">
+                is_locked = #{enabled}
+            </when>
+            <otherwise>
+                id = id
+            </otherwise>
+        </choose>
+        WHERE id = #{postId}
+            AND deleted = FALSE
+    </update>
+</mapper>

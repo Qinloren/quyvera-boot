@@ -3,6 +3,7 @@ package com.zeeyeh.quyvera.service.impl;
 import cn.hutool.core.lang.Snowflake;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.metadata.OrderItem;
+import com.baomidou.mybatisplus.extension.conditions.query.LambdaQueryChainWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.zeeyeh.quyvera.convert.PlateConvert;
@@ -10,7 +11,7 @@ import com.zeeyeh.quyvera.mapper.PlateMapper;
 import com.zeeyeh.quyvera.model.constant.ErrorCode;
 import com.zeeyeh.quyvera.model.domain.PageResult;
 import com.zeeyeh.quyvera.model.domain.Plate;
-import com.zeeyeh.quyvera.model.domain.PlateRef;
+import com.zeeyeh.quyvera.model.domain.ref.PlateRef;
 import com.zeeyeh.quyvera.model.dto.PlateCreateDto;
 import com.zeeyeh.quyvera.model.dto.PlatePageQueryDto;
 import com.zeeyeh.quyvera.model.dto.PlateUpdateDto;
@@ -19,6 +20,7 @@ import com.zeeyeh.quyvera.model.vo.PlateVo;
 import com.zeeyeh.quyvera.service.PlateService;
 import com.zeeyeh.quyvera.util.BusinessAsserts;
 import com.zeeyeh.quyvera.util.query.PlateRefQuery;
+import com.zeeyeh.quyvera.util.query.TimeRangeQuery;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,6 +45,7 @@ public class PlateServiceImpl extends ServiceImpl<PlateMapper, Plate> implements
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public PlateVo createPlate(PlateCreateDto dto) {
         BusinessAsserts.check(this.existsBySlug(dto.getSlug()), ErrorCode.PLATE_SLUG_ALREADY_EXIST);
         Plate plate = plateConvert.toEntity(dto);
@@ -54,6 +57,7 @@ public class PlateServiceImpl extends ServiceImpl<PlateMapper, Plate> implements
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public PlateVo updatePlate(Long plateId, PlateUpdateDto dto) {
         Plate plate = this.getById(plateId);
         BusinessAsserts.check(plate == null, ErrorCode.PLATE_NOT_EXIST);
@@ -82,6 +86,7 @@ public class PlateServiceImpl extends ServiceImpl<PlateMapper, Plate> implements
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void deletePlate(Long plateId) {
         Plate plate = this.getById(plateId);
         BusinessAsserts.check(plate == null, ErrorCode.PLATE_NOT_EXIST);
@@ -92,11 +97,13 @@ public class PlateServiceImpl extends ServiceImpl<PlateMapper, Plate> implements
     public PageResult<PlateVo> pageQuery(PlatePageQueryDto dto) {
         Page<Plate> platePage = new Page<>(dto.getPageNumber(), dto.getPageSize());
         platePage.addOrder(OrderItem.asc(dto.getSort()));
-        Page<Plate> page = this.lambdaQuery()
+        LambdaQueryChainWrapper<Plate> queryChainWrapper = this.lambdaQuery()
                 .eq(dto.getParentId() != null, Plate::getParentId, dto.getParentId())
                 .like(StrUtil.isNotBlank(dto.getName()), Plate::getName, dto.getName())
-                .eq(dto.getStatus() != null, Plate::getStatus, dto.getStatus())
-                .page(platePage);
+                .eq(dto.getStatus() != null, Plate::getStatus, dto.getStatus());
+        TimeRangeQuery.applyTimeRange(queryChainWrapper, Plate::getCreateTime, dto.getCreateTime());
+        TimeRangeQuery.applyTimeRange(queryChainWrapper, Plate::getUpdateTime, dto.getUpdateTime());
+        Page<Plate> page = queryChainWrapper.page(platePage);
         List<PlateVo> list = plateConvert.toVoList(page.getRecords());
         return new PageResult<>(
                 list,

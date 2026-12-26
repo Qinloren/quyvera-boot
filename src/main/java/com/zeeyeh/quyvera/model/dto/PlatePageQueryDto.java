@@ -2,6 +2,7 @@
 package com.zeeyeh.quyvera.model.dto;
 
 import com.zeeyeh.quyvera.model.enums.PlateStatus;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -36,6 +37,18 @@ public class PlatePageQueryDto {
      * 板块状态
      */
     private PlateStatus status;
+
+    /**
+     * 创建时间
+     */
+    @Valid
+    private TimeRangeDto createTime;
+
+    /**
+     * 更新时间
+     */
+    @Valid
+    private TimeRangeDto updateTime;
 
     /**
      * 排序字段

@@ -30,8 +30,8 @@ dependencies {
     // Commons pool2
     implementation(libs.commons.pool2)
 
-//    // Jackson databind
-//    implementation(libs.jackson.databind)
+    // FastJson2
+    implementation(libs.fastjson2)
 
     // Guava
     implementation(libs.guava)
@@ -52,7 +52,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-mail")
 
     // PostgreSQL
-    runtimeOnly(libs.postgresql)
+    implementation(libs.postgresql)
 
     // Lombok
     compileOnly(libs.lombok)

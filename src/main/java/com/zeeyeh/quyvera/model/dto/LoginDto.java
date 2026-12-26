@@ -1,6 +1,6 @@
 package com.zeeyeh.quyvera.model.dto;
 
-import com.zeeyeh.quyvera.model.domain.UserRef;
+import com.zeeyeh.quyvera.model.domain.ref.UserRef;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;

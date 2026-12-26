@@ -1,7 +1,7 @@
 package com.zeeyeh.quyvera.controller;
 
 import com.zeeyeh.quyvera.model.domain.PageResult;
-import com.zeeyeh.quyvera.model.domain.PlateRef;
+import com.zeeyeh.quyvera.model.domain.ref.PlateRef;
 import com.zeeyeh.quyvera.model.dto.PlateCreateDto;
 import com.zeeyeh.quyvera.model.dto.PlatePageQueryDto;
 import com.zeeyeh.quyvera.model.dto.PlateUpdateDto;
