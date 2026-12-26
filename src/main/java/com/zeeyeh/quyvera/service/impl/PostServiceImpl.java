@@ -133,6 +133,7 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public PostVo getPost(Long postId) {
         Post post = this.getById(postId);
         BusinessAsserts.check(post == null, ErrorCode.POST_NOT_EXIST);
@@ -198,6 +199,7 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void incrementStatCount(Long postId, PostStatType type) {
         Preconditions.checkNotNull(postId, "帖子Id不能为空");
         Preconditions.checkNotNull(type, "类型不能为空");
@@ -207,6 +209,7 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void decrementStatCount(Long postId, PostStatType type) {
         Preconditions.checkNotNull(postId, "帖子Id不能为空");
         Preconditions.checkNotNull(type, "类型不能为空");
@@ -217,6 +220,7 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void updateMetaFlag(Long postId, PostMetaFlagType type, Boolean enabled) {
         Preconditions.checkNotNull(postId, "帖子Id不能为空");
         Preconditions.checkNotNull(type, "类型不能为空");

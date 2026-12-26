@@ -92,6 +92,7 @@ public class PostTypeServiceImpl extends ServiceImpl<PostTypeMapper, PostType> i
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void deletePostType(Long postTypeId) {
         PostType postType = this.getById(postTypeId);
         BusinessAsserts.check(postType == null, ErrorCode.POST_TYPE_NOT_EXIST);
@@ -167,6 +168,7 @@ public class PostTypeServiceImpl extends ServiceImpl<PostTypeMapper, PostType> i
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void enablePostType(Long postTypeId) {
         PostType postType = this.getById(postTypeId);
         BusinessAsserts.check(postType == null, ErrorCode.POST_TYPE_NOT_EXIST);
@@ -177,6 +179,7 @@ public class PostTypeServiceImpl extends ServiceImpl<PostTypeMapper, PostType> i
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void disablePostType(Long postTypeId) {
         PostType postType = this.getById(postTypeId);
         BusinessAsserts.check(postType == null, ErrorCode.POST_TYPE_NOT_EXIST);

@@ -40,6 +40,15 @@ public enum ErrorCode {
     POST_UPDATE_FAILED(34003, "帖子更新失败"),
     POST_DELETE_FAILED(34004, "帖子删除失败"),
     POST_STATUS_UPDATE_FAILED(34006, "帖子状态更新失败"),
+
+    COMMENT_NOT_EXIST(35001, "评论不存在"),
+    COMMENT_CREATE_FAILED(35002, "评论创建失败"),
+    COMMENT_PUBLISH_FAILED(35003, "评论发布失败"),
+    COMMENT_UPDATE_FAILED(35004, "评论更新失败"),
+    COMMENT_DELETE_FAILED(35005, "评论删除失败"),
+    COMMENT_INVALID_AUDIT_STATUS(35006, "审核状态不合法"),
+    COMMENT_AUDIT_NOT_SUPPORT(35007, "评论当前不处于待审核状态"),
+    COMMENT_AUDIT_COLLECTION_EMPTY(35008, "请选择需要审核的评论")
     ;
     private final Integer code;
     private final String key;
