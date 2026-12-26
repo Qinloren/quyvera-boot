@@ -32,10 +32,10 @@
     </sql>
 
     <update id="incrementStatCount">
-        UPDATE qy_posts
-        SET
+        update qy_posts
+        set
         <choose>
-            <when test="type.getValue() == 0'">
+            <when test="type.getValue() == 0">
                 view_count = view_count + 1
             </when>
             <when test="type.getValue() == 1">
@@ -58,7 +58,7 @@
         update qy_posts
         set
         <choose>
-            <when test="type.getValue() == 0'">
+            <when test="type.getValue() == 0">
                 view_count = greatest(view_count - 1, 0)
             </when>
             <when test="type.getValue() == 1">

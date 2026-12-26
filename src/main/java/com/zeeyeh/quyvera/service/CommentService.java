@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.spring.service.IService;
 import com.zeeyeh.quyvera.model.domain.Comment;
 import com.zeeyeh.quyvera.model.domain.PageResult;
 import com.zeeyeh.quyvera.model.dto.*;
+import com.zeeyeh.quyvera.model.enums.CommentStatType;
 import com.zeeyeh.quyvera.model.vo.CommentVo;
 
 import java.util.Collection;
@@ -89,4 +90,18 @@ public interface CommentService extends IService<Comment> {
      * @param dto 评论审核请求参数集合
      */
     void batchAuditComment(Collection<CommentAuditDto> dto);
+
+    /**
+     * 增加评论统计数量
+     * @param commentId 评论Id
+     * @param type 统计类型
+     */
+    void incrementStatCount(Long commentId, CommentStatType type);
+
+    /**
+     * 减少评论统计数量
+     * @param commentId 评论Id
+     * @param type 统计类型
+     */
+    void decrementStatCount(Long commentId, CommentStatType type);
 }

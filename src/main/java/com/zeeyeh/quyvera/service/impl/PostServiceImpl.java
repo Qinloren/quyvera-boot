@@ -167,7 +167,7 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
                 page.getTotal(),
                 page.getPages(),
                 page.getCurrent() == 1,
-                page.getCurrent() == page.getPages(),
+                page.getCurrent() >= page.getPages(),
                 page.hasPrevious(),
                 page.hasNext()
         );
@@ -192,7 +192,7 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
                 page.getTotal(),
                 page.getPages(),
                 page.getCurrent() == 1,
-                page.getCurrent() == page.getPages(),
+                page.getCurrent() >= page.getPages(),
                 page.hasPrevious(),
                 page.hasNext()
         );
@@ -213,7 +213,7 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
     public void decrementStatCount(Long postId, PostStatType type) {
         Preconditions.checkNotNull(postId, "帖子Id不能为空");
         Preconditions.checkNotNull(type, "类型不能为空");
-        Preconditions.checkArgument(type == PostStatType.VIEW, "不支持的类型");
+        Preconditions.checkArgument(type != PostStatType.VIEW, "不支持的类型");
         BusinessAsserts.check(
                 this.getBaseMapper().decrementStatCount(postId, type) == 0,
                 ErrorCode.POST_NOT_EXIST);

@@ -112,7 +112,7 @@ public class PlateServiceImpl extends ServiceImpl<PlateMapper, Plate> implements
                 page.getTotal(),
                 page.getPages(),
                 page.getCurrent() == 1,
-                page.getCurrent() == page.getPages(),
+                page.getCurrent() >= page.getPages(),
                 page.hasPrevious(),
                 page.hasNext()
         );

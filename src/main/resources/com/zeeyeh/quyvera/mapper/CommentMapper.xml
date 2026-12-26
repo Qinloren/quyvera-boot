@@ -23,4 +23,38 @@
         like_count,favorite_count,create_time,update_time,deleted,
         content
     </sql>
+
+    <update id="incrementStatCount">
+        update qy_comments
+        set
+        <choose>
+            <when test="type.getValue() == 0">
+                like_count = like_count + 1
+            </when>
+            <when test="type.getValue() == 1">
+                favorite_count = favorite_count + 1
+            </when>
+            <otherwise>
+                id = id
+            </otherwise>
+        </choose>
+        where id = #{commentId} and deleted = false
+    </update>
+
+    <update id="decrementStatCount">
+        update qy_comments
+        set
+        <choose>
+            <when test="type.getValue() == 0">
+                like_count = greatest(like_count - 1, 0)
+            </when>
+            <when test="type.getValue() == 1">
+                favorite_count = greatest(favorite_count - 1, 0)
+            </when>
+            <otherwise>
+                id = id
+            </otherwise>
+        </choose>
+        where id = #{commentId} and deleted = false
+    </update>
 </mapper>

@@ -140,7 +140,7 @@ public class PostTypeServiceImpl extends ServiceImpl<PostTypeMapper, PostType> i
                 page.getTotal(),
                 page.getPages(),
                 page.getCurrent() == 1,
-                page.getCurrent() == page.getPages(),
+                page.getCurrent() >= page.getPages(),
                 page.hasPrevious(),
                 page.hasNext()
         );
@@ -161,7 +161,7 @@ public class PostTypeServiceImpl extends ServiceImpl<PostTypeMapper, PostType> i
                 page.getTotal(),
                 page.getPages(),
                 page.getCurrent() == 1,
-                page.getCurrent() == page.getPages(),
+                page.getCurrent() >= page.getPages(),
                 page.hasPrevious(),
                 page.hasNext()
         );

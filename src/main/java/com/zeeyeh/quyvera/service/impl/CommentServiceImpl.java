@@ -6,12 +6,14 @@ import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.metadata.OrderItem;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import com.google.common.base.Preconditions;
 import com.zeeyeh.quyvera.convert.CommentConvert;
 import com.zeeyeh.quyvera.mapper.CommentMapper;
 import com.zeeyeh.quyvera.model.constant.ErrorCode;
 import com.zeeyeh.quyvera.model.domain.Comment;
 import com.zeeyeh.quyvera.model.domain.PageResult;
 import com.zeeyeh.quyvera.model.dto.*;
+import com.zeeyeh.quyvera.model.enums.CommentStatType;
 import com.zeeyeh.quyvera.model.enums.CommentStatus;
 import com.zeeyeh.quyvera.model.vo.CommentVo;
 import com.zeeyeh.quyvera.service.CommentService;
@@ -146,7 +148,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
                 page.getTotal(),
                 page.getPages(),
                 page.getCurrent() == 1,
-                page.getCurrent() == page.getPages(),
+                page.getCurrent() >= page.getPages(),
                 page.hasPrevious(),
                 page.hasNext()
         );
@@ -169,7 +171,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
                 page.getTotal(),
                 page.getPages(),
                 page.getCurrent() == 1,
-                page.getCurrent() == page.getPages(),
+                page.getCurrent() >= page.getPages(),
                 page.hasPrevious(),
                 page.hasNext()
         );
@@ -190,7 +192,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
                 page.getTotal(),
                 page.getPages(),
                 page.getCurrent() == 1,
-                page.getCurrent() == page.getPages(),
+                page.getCurrent() >= page.getPages(),
                 page.hasPrevious(),
                 page.hasNext()
         );
@@ -220,6 +222,26 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
                     .eq(Comment::getStatus, CommentStatus.PENDING)
                     .update(),ErrorCode.COMMENT_INVALID_AUDIT_STATUS);
         }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void incrementStatCount(Long commentId, CommentStatType type) {
+        Preconditions.checkNotNull(commentId, "评论Id不能为空");
+        Preconditions.checkNotNull(type, "类型不能为空");
+        BusinessAsserts.check(
+                this.getBaseMapper().incrementStatCount(commentId, type) == 0,
+                ErrorCode.COMMENT_NOT_EXIST);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void decrementStatCount(Long commentId, CommentStatType type) {
+        Preconditions.checkNotNull(commentId, "评论Id不能为空");
+        Preconditions.checkNotNull(type, "类型不能为空");
+        BusinessAsserts.check(
+                this.getBaseMapper().decrementStatCount(commentId, type) == 0,
+                ErrorCode.COMMENT_NOT_EXIST);
     }
 }
 

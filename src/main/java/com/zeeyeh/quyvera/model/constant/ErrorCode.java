@@ -48,7 +48,10 @@ public enum ErrorCode {
     COMMENT_DELETE_FAILED(35005, "评论删除失败"),
     COMMENT_INVALID_AUDIT_STATUS(35006, "审核状态不合法"),
     COMMENT_AUDIT_NOT_SUPPORT(35007, "评论当前不处于待审核状态"),
-    COMMENT_AUDIT_COLLECTION_EMPTY(35008, "请选择需要审核的评论")
+    COMMENT_AUDIT_COLLECTION_EMPTY(35008, "请选择需要审核的评论"),
+
+    LIKE_FAILED(36001, "点赞失败"),
+    UNLIKE_FAILED(36002, "取消点赞失败"),
     ;
     private final Integer code;
     private final String key;

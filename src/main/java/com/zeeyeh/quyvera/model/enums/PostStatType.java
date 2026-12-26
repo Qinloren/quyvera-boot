@@ -4,7 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 /**
- * 帖子元数据类型枚举
+ * 帖子统计类型枚举
  * @author Qinloren
  * @date 2026/12/26 14:04
  */

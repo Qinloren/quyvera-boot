@@ -2,7 +2,9 @@ package com.zeeyeh.quyvera.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.zeeyeh.quyvera.model.domain.Comment;
+import com.zeeyeh.quyvera.model.enums.CommentStatType;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 
 /**
  * 评论表 Mapper 接口
@@ -11,7 +13,9 @@ import org.apache.ibatis.annotations.Mapper;
  */
 @Mapper
 public interface CommentMapper extends BaseMapper<Comment> {
+    int incrementStatCount(@Param("commentId") Long commentId, @Param("type") CommentStatType type);
 
+    int decrementStatCount(@Param("commentId") Long commentId, @Param("type") CommentStatType type);
 }
 
 
