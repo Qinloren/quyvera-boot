@@ -3,6 +3,8 @@ package com.zeeyeh.quyvera.model.dto;
 import com.zeeyeh.quyvera.model.domain.Post;
 import com.zeeyeh.quyvera.model.enums.PostStatus;
 import io.github.linpeilie.annotations.AutoMapper;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -28,16 +30,19 @@ public class PostUpdateDto {
     /**
      * 板块Id
      */
+    @Positive(message = "板块ID必须大于0")
     private Long plateId;
 
     /**
      * 帖子标题
      */
+    @Size(max = 200, message = "帖子标题不能超过200个字符")
     private String title;
 
     /**
      * 帖子摘要
      */
+    @Size(max = 500, message = "帖子摘要不能超过500个字符")
     private String summary;
 
     /**
@@ -48,6 +53,7 @@ public class PostUpdateDto {
     /**
      * 帖子类型Id
      */
+    @Positive(message = "帖子类型ID必须大于0")
     private Long postTypeId;
 
     /**

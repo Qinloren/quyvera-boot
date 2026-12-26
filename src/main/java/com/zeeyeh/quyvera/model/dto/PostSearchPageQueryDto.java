@@ -1,9 +1,6 @@
 package com.zeeyeh.quyvera.model.dto;
 
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -23,11 +20,14 @@ public class PostSearchPageQueryDto {
     /**
      * 搜索key
      */
+    @NotBlank(message = "搜索关键词不能为空")
+    @Size(max = 100, message = "搜索关键词不能超过100个字符")
     private String key;
 
     /**
      * 帖子类型Id
      */
+    @Positive(message = "帖子类型ID必须大于0")
     private Long postTypeId;
 
     /**

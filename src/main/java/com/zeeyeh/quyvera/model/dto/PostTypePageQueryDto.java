@@ -1,10 +1,7 @@
 package com.zeeyeh.quyvera.model.dto;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -25,21 +22,25 @@ public class PostTypePageQueryDto {
     /**
      * 类型编码
      */
+    @Size(max = 50, message = "类型编码不能超过50个字符")
     private String code;
 
     /**
      * 类型名称
      */
+    @Size(max = 50, message = "类型名称不能超过50个字符")
     private String name;
 
     /**
      * 类型描述
      */
+    @Size(max = 255, message = "类型描述不能超过255个字符")
     private String description;
 
     /**
      * 详情页模板标识
      */
+    @Size(max = 100, message = "模板标识不能超过100个字符")
     private String templateKey;
 
     /**

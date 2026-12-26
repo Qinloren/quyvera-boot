@@ -2,10 +2,7 @@ package com.zeeyeh.quyvera.model.dto;
 
 import com.zeeyeh.quyvera.model.enums.PostStatus;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -25,31 +22,37 @@ public class PostPageQueryDto {
     /**
      * 作者Id
      */
+    @Positive(message = "作者ID必须大于0")
     private Long userId;
 
     /**
      * 板块Id
      */
+    @Positive(message = "板块ID必须大于0")
     private Long plateId;
 
     /**
      * 帖子标题
      */
+    @Size(max = 200, message = "标题查询条件不能超过200个字符")
     private String title;
 
     /**
      * 帖子摘要
      */
+    @Size(max = 500, message = "摘要查询条件不能超过500个字符")
     private String summary;
 
     /**
      * 帖子正文
      */
+    @Size(max = 10000, message = "正文查询条件不能超过10000个字符")
     private String content;
 
     /**
      * 帖子类型Id
      */
+    @Positive(message = "帖子类型ID必须大于0")
     private Long postTypeId;
 
     /**
