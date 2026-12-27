@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Positive;
 import lombok.Data;
 
 /**
+ * 点赞请求参数
  * @author Qinloren
  * @date 2026/12/26 22:33
  */

@@ -10,6 +10,7 @@ import lombok.Data;
 import java.util.List;
 
 /**
+ * 批量查询点赞信息请求参数
  * @author Qinloren
  * @date 2026/12/26 22:34
  */
