@@ -51,9 +51,10 @@ public interface LikeService extends IService<Like> {
     List<LikeVo> batchIsLiked(Long userId, LikeTargetType type, Collection<Long> targetIds);
 
     /**
-     * 点赞数量
+     * 获取点赞数量
      * @param type 目标类型
      * @param targetId 目标Id
+     * @return 点赞数量
      */
     long countLikes(LikeTargetType type, Long targetId);
 

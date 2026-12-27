@@ -12,7 +12,7 @@ import lombok.Getter;
 @AllArgsConstructor
 public enum LikeTargetType implements BaseEnum {
     POST(0, "post", "帖子"),
-    COMMENT(1, "comment", "comment"),
+    COMMENT(1, "comment", "评论"),
     ;
 
     private final Integer value;
