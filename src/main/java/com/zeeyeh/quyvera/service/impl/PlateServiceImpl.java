@@ -6,15 +6,17 @@ import com.baomidou.mybatisplus.core.metadata.OrderItem;
 import com.baomidou.mybatisplus.extension.conditions.query.LambdaQueryChainWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import com.google.common.base.Preconditions;
 import com.zeeyeh.quyvera.convert.PlateConvert;
 import com.zeeyeh.quyvera.mapper.PlateMapper;
 import com.zeeyeh.quyvera.model.constant.ErrorCode;
 import com.zeeyeh.quyvera.model.domain.PageResult;
 import com.zeeyeh.quyvera.model.domain.Plate;
 import com.zeeyeh.quyvera.model.domain.ref.PlateRef;
-import com.zeeyeh.quyvera.model.dto.PlateCreateDto;
-import com.zeeyeh.quyvera.model.dto.PlatePageQueryDto;
-import com.zeeyeh.quyvera.model.dto.PlateUpdateDto;
+import com.zeeyeh.quyvera.model.dto.plate.PlateCreateDto;
+import com.zeeyeh.quyvera.model.dto.plate.PlatePageQueryDto;
+import com.zeeyeh.quyvera.model.dto.plate.PlateUpdateDto;
+import com.zeeyeh.quyvera.model.enums.PlateStatType;
 import com.zeeyeh.quyvera.model.vo.PlateRelationVo;
 import com.zeeyeh.quyvera.model.vo.PlateVo;
 import com.zeeyeh.quyvera.service.PlateService;
@@ -152,6 +154,32 @@ public class PlateServiceImpl extends ServiceImpl<PlateMapper, Plate> implements
     public boolean existsBySlug(String slug) {
         return StrUtil.isNotBlank(slug) && this.lambdaQuery()
                 .eq(Plate::getSlug, slug).exists();
+    }
+
+    @Override
+    public void updateLastPost(Long plateId, String postTitle, OffsetDateTime postTime) {
+        Preconditions.checkNotNull(plateId, "板块Id不能为空");
+        Plate plate = this.getById(plateId);
+        BusinessAsserts.check(plate == null, ErrorCode.PLATE_NOT_EXIST);
+        BusinessAsserts.check(!this.lambdaUpdate()
+                .set(Plate::getLastPostTitle, postTitle)
+                .set(Plate::getLastPostTime, postTime)
+                .eq(Plate::getId, plateId)
+                .update(), ErrorCode.PLATE_LAST_POST_UPDATE_FAILED);
+    }
+
+    @Override
+    public void incrementStatCount(Long plateId, PlateStatType type) {
+        Preconditions.checkNotNull(plateId, "板块Id不能为空");
+        Preconditions.checkNotNull(type, "统计类型不能为空");
+        BusinessAsserts.check(this.getBaseMapper().incrementStatCount(plateId, type) == 0, ErrorCode.PLATE_NOT_EXIST);
+    }
+
+    @Override
+    public void decrementStatCount(Long plateId, PlateStatType type) {
+        Preconditions.checkNotNull(plateId, "板块Id不能为空");
+        Preconditions.checkNotNull(type, "统计类型不能为空");
+        BusinessAsserts.check(this.getBaseMapper().decrementStatCount(plateId, type) == 0, ErrorCode.PLATE_NOT_EXIST);
     }
 }
 

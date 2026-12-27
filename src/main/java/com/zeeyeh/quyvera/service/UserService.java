@@ -3,9 +3,9 @@ package com.zeeyeh.quyvera.service;
 import com.baomidou.mybatisplus.spring.service.IService;
 import com.zeeyeh.quyvera.model.domain.User;
 import com.zeeyeh.quyvera.model.domain.ref.UserRef;
-import com.zeeyeh.quyvera.model.dto.UserCreateDto;
-import com.zeeyeh.quyvera.model.dto.UserRegisterDto;
-import com.zeeyeh.quyvera.model.dto.UserUpdateDto;
+import com.zeeyeh.quyvera.model.dto.auth.UserCreateDto;
+import com.zeeyeh.quyvera.model.dto.auth.UserRegisterDto;
+import com.zeeyeh.quyvera.model.dto.auth.UserUpdateDto;
 import com.zeeyeh.quyvera.model.vo.UserVo;
 
 import java.util.Collection;

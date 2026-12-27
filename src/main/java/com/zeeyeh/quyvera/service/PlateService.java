@@ -4,11 +4,14 @@ import com.baomidou.mybatisplus.spring.service.IService;
 import com.zeeyeh.quyvera.model.domain.PageResult;
 import com.zeeyeh.quyvera.model.domain.Plate;
 import com.zeeyeh.quyvera.model.domain.ref.PlateRef;
-import com.zeeyeh.quyvera.model.dto.PlateCreateDto;
-import com.zeeyeh.quyvera.model.dto.PlatePageQueryDto;
-import com.zeeyeh.quyvera.model.dto.PlateUpdateDto;
+import com.zeeyeh.quyvera.model.dto.plate.PlateCreateDto;
+import com.zeeyeh.quyvera.model.dto.plate.PlatePageQueryDto;
+import com.zeeyeh.quyvera.model.dto.plate.PlateUpdateDto;
+import com.zeeyeh.quyvera.model.enums.PlateStatType;
 import com.zeeyeh.quyvera.model.vo.PlateRelationVo;
 import com.zeeyeh.quyvera.model.vo.PlateVo;
+
+import java.time.OffsetDateTime;
 
 
 /**
@@ -73,4 +76,26 @@ public interface PlateService extends IService<Plate> {
      * @return 是否可用
      */
     boolean existsBySlug(String slug);
+
+    /**
+     * 更新板块最后帖子信息
+      * @param plateId 板块Id
+     * @param postTitle 帖子标题
+     * @param postTime 帖子时间
+     */
+    void updateLastPost(Long plateId, String postTitle, OffsetDateTime postTime);
+
+    /**
+     * 增加板块统计信息
+     * @param plateId 板块Id
+     * @param type 统计类型
+     */
+    void incrementStatCount(Long plateId, PlateStatType type);
+
+    /**
+     * 减少板块统计信息
+     * @param plateId 板块Id
+     * @param type 统计类型
+     */
+    void decrementStatCount(Long plateId, PlateStatType type);
 }

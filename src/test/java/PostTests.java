@@ -1,6 +1,6 @@
 import com.zeeyeh.quyvera.Application;
-import com.zeeyeh.quyvera.model.dto.PostCreateDto;
-import com.zeeyeh.quyvera.model.dto.PostUpdateDto;
+import com.zeeyeh.quyvera.model.dto.post.PostCreateDto;
+import com.zeeyeh.quyvera.model.dto.post.PostUpdateDto;
 import com.zeeyeh.quyvera.model.enums.PostStatus;
 import com.zeeyeh.quyvera.service.PostService;
 import org.junit.jupiter.api.Test;

@@ -1,7 +1,7 @@
 import com.zeeyeh.quyvera.Application;
-import com.zeeyeh.quyvera.model.dto.CommentAuditDto;
-import com.zeeyeh.quyvera.model.dto.CommentCreateDto;
-import com.zeeyeh.quyvera.model.dto.CommentUpdateDto;
+import com.zeeyeh.quyvera.model.dto.comment.CommentAuditDto;
+import com.zeeyeh.quyvera.model.dto.comment.CommentCreateDto;
+import com.zeeyeh.quyvera.model.dto.comment.CommentUpdateDto;
 import com.zeeyeh.quyvera.model.enums.CommentStatus;
 import com.zeeyeh.quyvera.service.CommentService;
 import org.junit.jupiter.api.Test;

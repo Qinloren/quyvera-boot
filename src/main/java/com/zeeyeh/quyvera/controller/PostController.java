@@ -1,7 +1,7 @@
 package com.zeeyeh.quyvera.controller;
 
 import com.zeeyeh.quyvera.model.domain.PageResult;
-import com.zeeyeh.quyvera.model.dto.*;
+import com.zeeyeh.quyvera.model.dto.post.*;
 import com.zeeyeh.quyvera.model.enums.PostMetaFlagType;
 import com.zeeyeh.quyvera.model.enums.PostStatus;
 import com.zeeyeh.quyvera.model.vo.PostVo;

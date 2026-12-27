@@ -3,7 +3,7 @@ package com.zeeyeh.quyvera.service;
 import com.baomidou.mybatisplus.spring.service.IService;
 import com.zeeyeh.quyvera.model.domain.Comment;
 import com.zeeyeh.quyvera.model.domain.PageResult;
-import com.zeeyeh.quyvera.model.dto.*;
+import com.zeeyeh.quyvera.model.dto.comment.*;
 import com.zeeyeh.quyvera.model.enums.CommentStatType;
 import com.zeeyeh.quyvera.model.vo.CommentVo;
 

@@ -12,7 +12,7 @@ import com.zeeyeh.quyvera.mapper.PostMapper;
 import com.zeeyeh.quyvera.model.constant.ErrorCode;
 import com.zeeyeh.quyvera.model.domain.PageResult;
 import com.zeeyeh.quyvera.model.domain.Post;
-import com.zeeyeh.quyvera.model.dto.*;
+import com.zeeyeh.quyvera.model.dto.post.*;
 import com.zeeyeh.quyvera.model.enums.PostMetaFlagType;
 import com.zeeyeh.quyvera.model.enums.PostStatType;
 import com.zeeyeh.quyvera.model.enums.PostStatus;

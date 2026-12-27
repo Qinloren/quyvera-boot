@@ -1,7 +1,7 @@
 package com.zeeyeh.quyvera.convert;
 
 import com.zeeyeh.quyvera.model.domain.PostType;
-import com.zeeyeh.quyvera.model.dto.PostTypeCreateDto;
+import com.zeeyeh.quyvera.model.dto.post.PostTypeCreateDto;
 import com.zeeyeh.quyvera.model.vo.PostTypeVo;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;

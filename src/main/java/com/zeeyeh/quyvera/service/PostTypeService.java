@@ -4,10 +4,10 @@ import com.baomidou.mybatisplus.spring.service.IService;
 import com.zeeyeh.quyvera.model.domain.PageResult;
 import com.zeeyeh.quyvera.model.domain.PostType;
 import com.zeeyeh.quyvera.model.domain.ref.PostTypeRef;
-import com.zeeyeh.quyvera.model.dto.PostTypeCreateDto;
-import com.zeeyeh.quyvera.model.dto.PostTypeEnabledPageQueryDto;
-import com.zeeyeh.quyvera.model.dto.PostTypePageQueryDto;
-import com.zeeyeh.quyvera.model.dto.PostTypeUpdateDto;
+import com.zeeyeh.quyvera.model.dto.post.PostTypeCreateDto;
+import com.zeeyeh.quyvera.model.dto.post.PostTypeEnabledPageQueryDto;
+import com.zeeyeh.quyvera.model.dto.post.PostTypePageQueryDto;
+import com.zeeyeh.quyvera.model.dto.post.PostTypeUpdateDto;
 import com.zeeyeh.quyvera.model.vo.PostTypeVo;
 
 /**

@@ -1,10 +1,10 @@
 package com.zeeyeh.quyvera.controller;
 
 import com.zeeyeh.quyvera.model.domain.PageResult;
-import com.zeeyeh.quyvera.model.dto.LikeBatchQueryDto;
-import com.zeeyeh.quyvera.model.dto.LikeCreateDto;
-import com.zeeyeh.quyvera.model.dto.LikePageQueryDto;
-import com.zeeyeh.quyvera.model.dto.LikeStatusQueryDto;
+import com.zeeyeh.quyvera.model.dto.like.LikeBatchQueryDto;
+import com.zeeyeh.quyvera.model.dto.like.LikeCreateDto;
+import com.zeeyeh.quyvera.model.dto.like.LikePageQueryDto;
+import com.zeeyeh.quyvera.model.dto.like.LikeStatusQueryDto;
 import com.zeeyeh.quyvera.model.enums.LikeTargetType;
 import com.zeeyeh.quyvera.model.vo.LikeVo;
 import com.zeeyeh.quyvera.service.LikeService;

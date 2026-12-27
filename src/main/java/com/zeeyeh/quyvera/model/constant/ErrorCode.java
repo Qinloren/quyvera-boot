@@ -24,6 +24,7 @@ public enum ErrorCode {
     PLATE_UPDATE_FAILED(32004, "板块更新失败"),
     PLATE_DELETE_FAILED(32005, "板块删除失败"),
     PLATE_NOT_SUPPORT_REF(32006, "不支持的板块标识"),
+    PLATE_LAST_POST_UPDATE_FAILED(32007, "板块最后帖子更新失败"),
 
     POST_TYPE_CODE_ALREADY_EXIST(33001, "帖子类型别名已存在"),
     POST_TYPE_NOT_EXIST(33002, "帖子类型不存在"),

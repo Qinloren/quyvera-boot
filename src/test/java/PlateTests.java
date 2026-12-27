@@ -1,8 +1,8 @@
 import cn.hutool.json.JSONUtil;
 import com.zeeyeh.quyvera.Application;
-import com.zeeyeh.quyvera.model.dto.PlateCreateDto;
-import com.zeeyeh.quyvera.model.dto.PlatePageQueryDto;
-import com.zeeyeh.quyvera.model.dto.PlateUpdateDto;
+import com.zeeyeh.quyvera.model.dto.plate.PlateCreateDto;
+import com.zeeyeh.quyvera.model.dto.plate.PlatePageQueryDto;
+import com.zeeyeh.quyvera.model.dto.plate.PlateUpdateDto;
 import com.zeeyeh.quyvera.model.enums.PlateStatus;
 import com.zeeyeh.quyvera.model.vo.PlateVo;
 import com.zeeyeh.quyvera.service.PlateService;

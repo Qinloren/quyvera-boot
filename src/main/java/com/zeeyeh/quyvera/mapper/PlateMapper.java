@@ -2,6 +2,7 @@ package com.zeeyeh.quyvera.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.zeeyeh.quyvera.model.domain.Plate;
+import com.zeeyeh.quyvera.model.enums.PlateStatType;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -28,6 +29,10 @@ public interface PlateMapper extends BaseMapper<Plate> {
      * @return 子板块列表
      */
     List<Plate> selectChildren(@Param("plateId") Long plateId);
+
+    int incrementStatCount(@Param("plateId") Long plateId, @Param("type") PlateStatType type);
+
+    int decrementStatCount(@Param("plateId") Long plateId, @Param("type") PlateStatType type);
 }
 
 

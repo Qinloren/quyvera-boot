@@ -1,8 +1,8 @@
 package com.zeeyeh.quyvera.controller;
 
 import com.zeeyeh.quyvera.model.domain.ref.UserRef;
-import com.zeeyeh.quyvera.model.dto.UserCreateDto;
-import com.zeeyeh.quyvera.model.dto.UserUpdateDto;
+import com.zeeyeh.quyvera.model.dto.auth.UserCreateDto;
+import com.zeeyeh.quyvera.model.dto.auth.UserUpdateDto;
 import com.zeeyeh.quyvera.model.vo.UserVo;
 import com.zeeyeh.quyvera.service.UserService;
 import com.zeeyeh.quyvera.util.SecurityUtil;

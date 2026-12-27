@@ -1,7 +1,7 @@
 import com.alibaba.fastjson2.JSON;
 import com.zeeyeh.quyvera.Application;
-import com.zeeyeh.quyvera.model.dto.PostTypeCreateDto;
-import com.zeeyeh.quyvera.model.dto.PostTypeUpdateDto;
+import com.zeeyeh.quyvera.model.dto.post.PostTypeCreateDto;
+import com.zeeyeh.quyvera.model.dto.post.PostTypeUpdateDto;
 import com.zeeyeh.quyvera.service.PostTypeService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

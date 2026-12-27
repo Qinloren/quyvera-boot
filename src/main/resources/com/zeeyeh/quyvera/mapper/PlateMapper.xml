@@ -69,4 +69,50 @@
         WHERE parent_id = #{plateId}
             AND deleted = FALSE order by "sort_order" ASC, id ASC
     </select>
+
+    <update id="incrementStatCount">
+        UPDATE qy_plates
+        SET
+        <choose>
+            <when test="type.getValue() == 0">
+                view_count = view_count + 1
+            </when>
+            <when test="type.getValue() == 1">
+                post_count = post_count + 1
+            </when>
+            <when test="type.getValue() == 2">
+                today_post_count = today_post_count + 1
+            </when>
+            <when test="type.getValue() == 3">
+                moderator_count = moderator_count + 1
+            </when>
+            <otherwise>
+                id = id
+            </otherwise>
+        </choose>
+        where id = #{plateId} and deleted = false
+    </update>
+
+    <update id="decrementStatCount">
+        UPDATE qy_plates
+        SET
+        <choose>
+            <when test="type.getValue() == 0">
+                view_count = greatest(view_count - 1, 0)
+            </when>
+            <when test="type.getValue() == 1">
+                post_count = greatest(post_count - 1, 0)
+            </when>
+            <when test="type.getValue() == 2">
+                today_post_count = greatest(today_post_count - 1, 0)
+            </when>
+            <when test="type.getValue() == 3">
+                moderator_count = greatest(moderator_count - 1, 0)
+            </when>
+            <otherwise>
+                id = id
+            </otherwise>
+        </choose>
+        where id = #{plateId} and deleted = false
+    </update>
 </mapper>

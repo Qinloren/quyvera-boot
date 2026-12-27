@@ -1,9 +1,9 @@
 package com.zeeyeh.quyvera.controller;
 
 import cn.hutool.extra.servlet.JakartaServletUtil;
-import com.zeeyeh.quyvera.model.dto.EmailCodeRequestDto;
-import com.zeeyeh.quyvera.model.dto.LoginDto;
-import com.zeeyeh.quyvera.model.dto.UserRegisterDto;
+import com.zeeyeh.quyvera.model.dto.auth.EmailCodeRequestDto;
+import com.zeeyeh.quyvera.model.dto.auth.LoginDto;
+import com.zeeyeh.quyvera.model.dto.auth.UserRegisterDto;
 import com.zeeyeh.quyvera.model.vo.LoginVo;
 import com.zeeyeh.quyvera.model.vo.RegisterVo;
 import com.zeeyeh.quyvera.service.AuthService;

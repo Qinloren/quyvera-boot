@@ -1,8 +1,8 @@
 package com.zeeyeh.quyvera.convert;
 
 import com.zeeyeh.quyvera.model.domain.Comment;
-import com.zeeyeh.quyvera.model.dto.CommentCreateDto;
-import com.zeeyeh.quyvera.model.dto.CommentPublishDto;
+import com.zeeyeh.quyvera.model.dto.comment.CommentCreateDto;
+import com.zeeyeh.quyvera.model.dto.comment.CommentPublishDto;
 import com.zeeyeh.quyvera.model.vo.CommentVo;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;

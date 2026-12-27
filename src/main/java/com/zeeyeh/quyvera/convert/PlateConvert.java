@@ -1,7 +1,7 @@
 package com.zeeyeh.quyvera.convert;
 
 import com.zeeyeh.quyvera.model.domain.Plate;
-import com.zeeyeh.quyvera.model.dto.PlateCreateDto;
+import com.zeeyeh.quyvera.model.dto.plate.PlateCreateDto;
 import com.zeeyeh.quyvera.model.vo.PlateVo;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;

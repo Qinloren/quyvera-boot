@@ -1,7 +1,7 @@
 package com.zeeyeh.quyvera.controller;
 
 import com.zeeyeh.quyvera.model.domain.PageResult;
-import com.zeeyeh.quyvera.model.dto.*;
+import com.zeeyeh.quyvera.model.dto.comment.*;
 import com.zeeyeh.quyvera.model.vo.CommentVo;
 import com.zeeyeh.quyvera.service.CommentService;
 import jakarta.validation.Valid;

@@ -1,7 +1,7 @@
 package com.zeeyeh.quyvera.convert;
 
 import com.zeeyeh.quyvera.model.domain.User;
-import com.zeeyeh.quyvera.model.dto.UserCreateDto;
+import com.zeeyeh.quyvera.model.dto.auth.UserCreateDto;
 import com.zeeyeh.quyvera.model.vo.RegisterVo;
 import com.zeeyeh.quyvera.model.vo.UserVo;
 import org.mapstruct.Mapper;

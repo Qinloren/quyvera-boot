@@ -8,7 +8,7 @@ import com.zeeyeh.quyvera.convert.LikeConvert;
 import com.zeeyeh.quyvera.mapper.LikeMapper;
 import com.zeeyeh.quyvera.model.domain.Like;
 import com.zeeyeh.quyvera.model.domain.PageResult;
-import com.zeeyeh.quyvera.model.dto.LikePageQueryDto;
+import com.zeeyeh.quyvera.model.dto.like.LikePageQueryDto;
 import com.zeeyeh.quyvera.model.enums.CommentStatType;
 import com.zeeyeh.quyvera.model.enums.LikeTargetType;
 import com.zeeyeh.quyvera.model.enums.PostStatType;

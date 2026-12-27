@@ -12,7 +12,7 @@ import com.zeeyeh.quyvera.mapper.CommentMapper;
 import com.zeeyeh.quyvera.model.constant.ErrorCode;
 import com.zeeyeh.quyvera.model.domain.Comment;
 import com.zeeyeh.quyvera.model.domain.PageResult;
-import com.zeeyeh.quyvera.model.dto.*;
+import com.zeeyeh.quyvera.model.dto.comment.*;
 import com.zeeyeh.quyvera.model.enums.CommentStatType;
 import com.zeeyeh.quyvera.model.enums.CommentStatus;
 import com.zeeyeh.quyvera.model.vo.CommentVo;
