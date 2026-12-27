@@ -39,6 +39,9 @@ dependencies {
     // Mapstruct Plus
     implementation(libs.mapstruct.plus)
     annotationProcessor(libs.mapstruct.plus.processor)
+    implementation(libs.mybatis.plus.join)
+    implementation(platform(libs.mybatis.plus.bom))
+    implementation(libs.mybatis.plus.jsqlparser)
 
     // Security
     implementation(libs.spring.boot.starter.security)

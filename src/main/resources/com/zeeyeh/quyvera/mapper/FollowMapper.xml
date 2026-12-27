@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zeeyeh.quyvera.mapper.FollowMapper">
+
+    <resultMap id="BaseResultMap" type="com.zeeyeh.quyvera.model.domain.Follow">
+            <id property="id" column="id" />
+            <result property="userId" column="user_id" />
+            <result property="followUserId" column="follow_user_id" />
+            <result property="createTime" column="create_time" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,user_id,follow_user_id,create_time
+    </sql>
+
+    <insert id="saveFollow">
+        insert into public.qy_follows (id, user_id, follow_user_id, create_time)
+        values
+        (
+            #{follow.id}, #{follow.userId}, #{follow.followUserId}, #{follow.createTime}
+        )
+        on conflict (user_id, follow_user_id)
+        do nothing
+    </insert>
+    <select id="pageFollowing">
+        select u.id, u.username
+        from qy_follows f inner join qy_users u
+        on f.follow_user_id = u.id
+        where f.user_id = #{userId}
+        and u.deleted = false
+        order by f.create_time desc
+    </select>
+</mapper>
