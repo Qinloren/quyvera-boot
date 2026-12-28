@@ -2,8 +2,8 @@ package com.zeeyeh.quyvera.service.impl;
 
 import cn.hutool.core.lang.Snowflake;
 import cn.hutool.core.util.StrUtil;
-import com.baomidou.mybatisplus.core.metadata.OrderItem;
-import com.baomidou.mybatisplus.extension.conditions.query.LambdaQueryChainWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.google.common.base.Preconditions;
@@ -22,12 +22,14 @@ import com.zeeyeh.quyvera.model.vo.PlateVo;
 import com.zeeyeh.quyvera.service.PlateService;
 import com.zeeyeh.quyvera.util.BusinessAsserts;
 import com.zeeyeh.quyvera.util.query.PlateRefQuery;
+import com.zeeyeh.quyvera.util.query.SortQuery;
 import com.zeeyeh.quyvera.util.query.TimeRangeQuery;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -40,6 +42,14 @@ public class PlateServiceImpl extends ServiceImpl<PlateMapper, Plate> implements
 
     private final PlateConvert plateConvert;
     private final Snowflake snowflake;
+    private final Map<String, SFunction<Plate, ?>> sortFields = Map.of(
+            "sortOrder", Plate::getSortOrder,
+            "postCount", Plate::getPostCount,
+            "todayPostCount", Plate::getTodayPostCount,
+            "viewCount", Plate::getViewCount,
+            "lastPostTime", Plate::getLastPostTime,
+            "createTime", Plate::getCreateTime
+    );
 
     public PlateServiceImpl(PlateConvert plateConvert, Snowflake snowflake) {
         this.plateConvert = plateConvert;
@@ -98,14 +108,14 @@ public class PlateServiceImpl extends ServiceImpl<PlateMapper, Plate> implements
     @Override
     public PageResult<PlateVo> pageQuery(PlatePageQueryDto dto) {
         Page<Plate> platePage = new Page<>(dto.getPageNumber(), dto.getPageSize());
-        platePage.addOrder(OrderItem.asc(dto.getSort()));
-        LambdaQueryChainWrapper<Plate> queryChainWrapper = this.lambdaQuery()
-                .eq(dto.getParentId() != null, Plate::getParentId, dto.getParentId())
+        LambdaQueryWrapper<Plate> queryChainWrapper = new LambdaQueryWrapper<>();
+        SortQuery.applySort(queryChainWrapper, dto.getSort(), dto.getOrder(), sortFields);
+        queryChainWrapper.eq(dto.getParentId() != null, Plate::getParentId, dto.getParentId())
                 .like(StrUtil.isNotBlank(dto.getName()), Plate::getName, dto.getName())
                 .eq(dto.getStatus() != null, Plate::getStatus, dto.getStatus());
         TimeRangeQuery.applyTimeRange(queryChainWrapper, Plate::getCreateTime, dto.getCreateTime());
         TimeRangeQuery.applyTimeRange(queryChainWrapper, Plate::getUpdateTime, dto.getUpdateTime());
-        Page<Plate> page = queryChainWrapper.page(platePage);
+        Page<Plate> page = this.page(platePage, queryChainWrapper);
         List<PlateVo> list = plateConvert.toVoList(page.getRecords());
         return new PageResult<>(
                 list,

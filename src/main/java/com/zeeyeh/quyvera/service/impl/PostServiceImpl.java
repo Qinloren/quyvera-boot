@@ -2,8 +2,8 @@ package com.zeeyeh.quyvera.service.impl;
 
 import cn.hutool.core.lang.Snowflake;
 import cn.hutool.core.util.StrUtil;
-import com.baomidou.mybatisplus.core.metadata.OrderItem;
-import com.baomidou.mybatisplus.extension.conditions.query.LambdaQueryChainWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.google.common.base.Preconditions;
@@ -19,12 +19,15 @@ import com.zeeyeh.quyvera.model.enums.PostStatus;
 import com.zeeyeh.quyvera.model.vo.PostVo;
 import com.zeeyeh.quyvera.service.PostService;
 import com.zeeyeh.quyvera.util.BusinessAsserts;
+import com.zeeyeh.quyvera.util.query.SortQuery;
 import com.zeeyeh.quyvera.util.query.TimeRangeQuery;
+import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -37,6 +40,14 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
 
     private final PostConvert postConvert;
     private final Snowflake snowflake;
+    private final Map<String, SFunction<Post, ?>> sortFields = Map.of(
+            "viewCount", Post::getViewCount,
+            "likeCount", Post::getLikeCount,
+            "commentCount", Post::getCommentCount,
+            "favoriteCount", Post::getFavoriteCount,
+            "createTime", Post::getCreateTime,
+            "updateTime", Post::getUpdateTime
+    );
 
     public PostServiceImpl(PostConvert postConvert, Snowflake snowflake) {
         this.postConvert = postConvert;
@@ -144,9 +155,9 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
     @Override
     public PageResult<PostVo> pageQuery(PostPageQueryDto dto) {
         Page<Post> postPage = new Page<>(dto.getPageNumber(), dto.getPageSize());
-        postPage.addOrder(OrderItem.asc(dto.getSort()));
-        LambdaQueryChainWrapper<Post> queryChainWrapper = this.lambdaQuery()
-                .eq(dto.getUserId() != null, Post::getUserId, dto.getUserId())
+        LambdaQueryWrapper<Post> queryChainWrapper = new LambdaQueryWrapper<>();
+        SortQuery.applySort(queryChainWrapper, dto.getSort(), dto.getOrder(), sortFields);
+        queryChainWrapper.eq(dto.getUserId() != null, Post::getUserId, dto.getUserId())
                 .eq(dto.getPlateId() != null, Post::getPlateId, dto.getPlateId())
                 .like(StrUtil.isNotBlank(dto.getTitle()), Post::getTitle, dto.getTitle())
                 .like(StrUtil.isNotBlank(dto.getSummary()), Post::getSummary, dto.getSummary())
@@ -158,32 +169,25 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
                 .eq(dto.getIsLocked() != null, Post::getIsLocked, dto.getIsLocked());
         TimeRangeQuery.applyTimeRange(queryChainWrapper, Post::getCreateTime, dto.getCreateTimeRange());
         TimeRangeQuery.applyTimeRange(queryChainWrapper, Post::getUpdateTime, dto.getUpdateTimeRange());
-        Page<Post> page = queryChainWrapper.page(postPage);
-        List<PostVo> list = postConvert.toVoList(page.getRecords());
-        return new PageResult<>(
-                list,
-                page.getCurrent(),
-                page.getSize(),
-                page.getTotal(),
-                page.getPages(),
-                page.getCurrent() == 1,
-                page.getCurrent() >= page.getPages(),
-                page.hasPrevious(),
-                page.hasNext()
-        );
+        return buildPageResult(postPage, queryChainWrapper);
     }
 
     @Override
     public PageResult<PostVo> search(PostSearchPageQueryDto dto) {
         Page<Post> postPage = new Page<>(dto.getPageNumber(), dto.getPageSize());
-        postPage.addOrder(OrderItem.asc(dto.getSort()));
-        Page<Post> page = this.lambdaQuery()
-                .eq(Post::getStatus, PostStatus.PUBLISHED)
+        LambdaQueryWrapper<Post> queryWrapper = new LambdaQueryWrapper<>();
+        SortQuery.applySort(queryWrapper, dto.getSort(), dto.getOrder(), sortFields);
+        queryWrapper.eq(Post::getStatus, PostStatus.PUBLISHED)
                 .eq(dto.getPostTypeId() != null, Post::getPostTypeId, dto.getPostTypeId())
                 .like(Post::getTitle, dto.getKey()).or()
                 .like(Post::getSummary, dto.getKey()).or()
-                .like(Post::getContent, dto.getKey())
-                .page(postPage);
+                .like(Post::getContent, dto.getKey());
+        return buildPageResult(postPage, queryWrapper);
+    }
+
+    @NonNull
+    private PageResult<PostVo> buildPageResult(Page<Post> postPage, LambdaQueryWrapper<Post> queryWrapper) {
+        Page<Post> page = this.page(postPage, queryWrapper);
         List<PostVo> list = postConvert.toVoList(page.getRecords());
         return new PageResult<>(
                 list,

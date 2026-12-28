@@ -1,6 +1,7 @@
 package com.zeeyeh.quyvera.service.impl;
 
 import cn.hutool.core.lang.Snowflake;
+import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.github.yulichang.toolkit.JoinWrappers;
@@ -17,10 +18,12 @@ import com.zeeyeh.quyvera.service.FollowService;
 import com.zeeyeh.quyvera.service.UserService;
 import com.zeeyeh.quyvera.util.BusinessAsserts;
 import com.zeeyeh.quyvera.util.SecurityUtil;
+import com.zeeyeh.quyvera.util.query.SortQuery;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import java.util.Map;
 
 /**
  * 关注表 Service服务接口实现
@@ -32,6 +35,9 @@ public class FollowServiceImpl extends ServiceImpl<FollowMapper, Follow> impleme
 
     private final UserService userService;
     private final Snowflake snowflake;
+    private final Map<String, SFunction<Follow, ?>> sortFields = Map.of(
+            "createTime", Follow::getCreateTime
+    );
 
     public FollowServiceImpl(UserService userService, Snowflake snowflake) {
         this.userService = userService;
@@ -115,8 +121,9 @@ public class FollowServiceImpl extends ServiceImpl<FollowMapper, Follow> impleme
                 .selectAssociation(User.class, FollowUserVo::getUser)
                 .selectAs(Follow::getCreateTime, FollowUserVo::getFollowTime)
                 .innerJoin(User.class, User::getId, following ? Follow::getFollowUserId : Follow::getUserId)
-                .eq(following ? Follow::getUserId : Follow::getFollowUserId, dto.getUserId())
-                .orderByDesc(Follow::getCreateTime);
+                .eq(following ? Follow::getUserId : Follow::getFollowUserId, dto.getUserId());
+        SortQuery.applySort(wrapper, dto.getSort(), dto.getOrder(), sortFields);
+        wrapper.orderByDesc(Follow::getId);
         Page<FollowUserVo> page = this.getBaseMapper().selectJoinPage(userPage, FollowUserVo.class, wrapper);
         return new PageResult<>(
                 page.getRecords(),

@@ -72,10 +72,18 @@ public class PostTypePageQueryDto {
     @Builder.Default
     @NotBlank(message = "排序字段不能为空")
     @Pattern(
-            regexp = "^(createTime|updateTime|code|name|sortOrder|enabled|templateKey)$",
+            regexp = "^(sortOrder|createTime|updateTime)$",
             message = "不支持的排序字段"
     )
     private String sort = "createTime";
+
+    /**
+     * 排序方向
+     */
+    @Builder.Default
+    @NotBlank(message = "排序方向不能为空")
+    @Pattern(regexp = "^(asc|desc)$", message = "不支持的排序方向")
+    private String order = "desc";
 
     /**
      * 页码

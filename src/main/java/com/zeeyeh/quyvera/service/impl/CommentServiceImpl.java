@@ -3,7 +3,8 @@ package com.zeeyeh.quyvera.service.impl;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.lang.Snowflake;
 import cn.hutool.core.util.StrUtil;
-import com.baomidou.mybatisplus.core.metadata.OrderItem;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.google.common.base.Preconditions;
@@ -18,14 +19,13 @@ import com.zeeyeh.quyvera.model.enums.CommentStatus;
 import com.zeeyeh.quyvera.model.vo.CommentVo;
 import com.zeeyeh.quyvera.service.CommentService;
 import com.zeeyeh.quyvera.util.BusinessAsserts;
+import com.zeeyeh.quyvera.util.query.SortQuery;
+import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.List;
-import java.util.Objects;
+import java.util.*;
 
 /**
  * 评论表 Service服务接口实现
@@ -37,6 +37,9 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
 
     private final CommentConvert commentConvert;
     private final Snowflake snowflake;
+    private final Map<String, SFunction<Comment, ?>> sortFields = Map.of(
+            "createTime", Comment::getCreateTime
+    );
 
     public CommentServiceImpl(CommentConvert commentConvert, Snowflake snowflake) {
         this.commentConvert = commentConvert;
@@ -115,10 +118,10 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
     @Override
     public PageResult<CommentVo> pageQueryByPost(CommentPageQueryByPostDto dto) {
         Page<Comment> commentPage = new Page<>(dto.getPageNumber(), dto.getPageSize());
-        commentPage.addOrder(OrderItem.asc(dto.getSort()));
-        Page<Comment> page = this.lambdaQuery()
-                .eq(Comment::getPostId, dto.getPostId())
-                .page(commentPage);
+        LambdaQueryWrapper<Comment> queryWrapper = new LambdaQueryWrapper<>();
+        SortQuery.applySort(queryWrapper, dto.getSort(), dto.getOrder(), sortFields);
+        queryWrapper.eq(Comment::getPostId, dto.getPostId());
+        Page<Comment> page = this.page(commentPage, queryWrapper);
         List<CommentVo> list = commentConvert.toVoList(page.getRecords());
         return new PageResult<>(
                 list,
@@ -136,54 +139,36 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
     @Override
     public PageResult<CommentVo> pageQueryByUser(CommentPageQueryByUserDto dto) {
         Page<Comment> commentPage = new Page<>(dto.getPageNumber(), dto.getPageSize());
-        commentPage.addOrder(OrderItem.asc(dto.getSort()));
-        Page<Comment> page = this.lambdaQuery()
-                .eq(Comment::getUserId, dto.getUserId())
-                .page(commentPage);
-        List<CommentVo> list = commentConvert.toVoList(page.getRecords());
-        return new PageResult<>(
-                list,
-                page.getCurrent(),
-                page.getSize(),
-                page.getTotal(),
-                page.getPages(),
-                page.getCurrent() == 1,
-                page.getCurrent() >= page.getPages(),
-                page.hasPrevious(),
-                page.hasNext()
-        );
+        LambdaQueryWrapper<Comment> queryWrapper = new LambdaQueryWrapper<>();
+        SortQuery.applySort(queryWrapper, dto.getSort(), dto.getOrder(), sortFields);
+        queryWrapper.eq(Comment::getUserId, dto.getUserId());
+        return buildPageResult(commentPage, queryWrapper);
     }
 
     @Override
     public PageResult<CommentVo> pageQueryReply(CommentReplyPageQueryDto dto) {
         Page<Comment> commentPage = new Page<>(dto.getPageNumber(), dto.getPageSize());
-        commentPage.addOrder(OrderItem.asc(dto.getSort()));
-        Page<Comment> page = this.lambdaQuery()
+        LambdaQueryWrapper<Comment> queryWrapper = new LambdaQueryWrapper<>();
+        SortQuery.applySort(queryWrapper, dto.getSort(), dto.getOrder(), sortFields);
+        queryWrapper
                 .eq(Comment::getParentId, dto.getParentId())
                 .eq(Comment::getPostId, dto.getPostId())
-                .eq(Comment::getStatus, CommentStatus.PUBLISHED)
-                .page(commentPage);
-        List<CommentVo> list = commentConvert.toVoList(page.getRecords());
-        return new PageResult<>(
-                list,
-                page.getCurrent(),
-                page.getSize(),
-                page.getTotal(),
-                page.getPages(),
-                page.getCurrent() == 1,
-                page.getCurrent() >= page.getPages(),
-                page.hasPrevious(),
-                page.hasNext()
-        );
+                .eq(Comment::getStatus, CommentStatus.PUBLISHED);
+        return buildPageResult(commentPage, queryWrapper);
     }
 
     @Override
     public PageResult<CommentVo> pageQueryPending(CommentPendingPageQueryDto dto) {
         Page<Comment> commentPage = new Page<>(dto.getPageNumber(), dto.getPageSize());
-        commentPage.addOrder(OrderItem.asc(dto.getSort()));
-        Page<Comment> page = this.lambdaQuery()
-                .eq(Comment::getStatus, CommentStatus.PENDING)
-                .page(commentPage);
+        LambdaQueryWrapper<Comment> queryWrapper = new LambdaQueryWrapper<>();
+        SortQuery.applySort(queryWrapper, dto.getSort(), dto.getOrder(), sortFields);
+        queryWrapper.eq(Comment::getStatus, CommentStatus.PENDING);
+        return buildPageResult(commentPage, queryWrapper);
+    }
+
+    @NonNull
+    private PageResult<CommentVo> buildPageResult(Page<Comment> commentPage, LambdaQueryWrapper<Comment> queryWrapper) {
+        Page<Comment> page = this.page(commentPage, queryWrapper);
         List<CommentVo> list = commentConvert.toVoList(page.getRecords());
         return new PageResult<>(
                 list,

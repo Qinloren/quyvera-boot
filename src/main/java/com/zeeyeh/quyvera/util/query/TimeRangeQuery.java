@@ -1,7 +1,7 @@
 package com.zeeyeh.quyvera.util.query;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
-import com.baomidou.mybatisplus.extension.conditions.query.LambdaQueryChainWrapper;
 import com.zeeyeh.quyvera.model.dto.TimeRangeDto;
 
 /**
@@ -13,7 +13,7 @@ public class TimeRangeQuery {
     }
 
     public static <T, R extends Comparable<? super R>> void applyTimeRange(
-            LambdaQueryChainWrapper<T> wrapper,
+            LambdaQueryWrapper<T> wrapper,
             SFunction<T, R> column,
             TimeRangeDto timeRange
     ) {

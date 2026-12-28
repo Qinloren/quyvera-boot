@@ -51,8 +51,14 @@ public enum ErrorCode {
     COMMENT_AUDIT_NOT_SUPPORT(35007, "评论当前不处于待审核状态"),
     COMMENT_AUDIT_COLLECTION_EMPTY(35008, "请选择需要审核的评论"),
 
-    LIKE_FAILED(36001, "点赞失败"),
-    UNLIKE_FAILED(36002, "取消点赞失败"),
+    ANNOUNCEMENT_NOT_EXIST(36001, "公告不存在"),
+    ANNOUNCEMENT_CREATE_FAILED(36002, "公告创建失败"),
+    ANNOUNCEMENT_UPDATE_FAILED(36003, "公告更新失败"),
+    ANNOUNCEMENT_DELETE_FAILED(36004, "公告删除失败"),
+    ANNOUNCEMENT_WITHDRAW_FAILED(36005, "公告撤回失败"),
+    ANNOUNCEMENT_CURRENT_STATUS_NOT_SUPPORT(36006, "公告当前状态不支持此操作"),
+    ANNOUNCEMENT_ALREADY_PUBLISHED(36007, "公告已发布不能重复发布"),
+    ANNOUNCEMENT_PUBLISH_FAILED(36008, "公告发布失败"),
     ;
     private final Integer code;
     private final String key;

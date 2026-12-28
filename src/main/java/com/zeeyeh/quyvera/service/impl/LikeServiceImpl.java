@@ -1,7 +1,8 @@
 package com.zeeyeh.quyvera.service.impl;
 
 import cn.hutool.core.lang.Snowflake;
-import com.baomidou.mybatisplus.core.metadata.OrderItem;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.zeeyeh.quyvera.convert.LikeConvert;
@@ -22,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 点赞表 Service服务接口实现
@@ -35,6 +37,9 @@ public class LikeServiceImpl extends ServiceImpl<LikeMapper, Like> implements Li
     private final LikeConvert likeConvert;
     private final PostService postService;
     private final CommentService commentService;
+    private final Map<String, SFunction<Like, ?>> sortFields = Map.of(
+            "createTime", Like::getCreateTime
+    );
 
     public LikeServiceImpl(Snowflake snowflake, LikeConvert likeConvert, PostService postService, CommentService commentService) {
         this.snowflake = snowflake;
@@ -111,11 +116,10 @@ public class LikeServiceImpl extends ServiceImpl<LikeMapper, Like> implements Li
     @Override
     public PageResult<LikeVo> listUserLikes(LikePageQueryDto dto) {
         Page<Like> likePage = new Page<>(dto.getPageNumber(), dto.getPageSize());
-        likePage.addOrder(OrderItem.asc(dto.getSort()));
-        Page<Like> page = this.lambdaQuery()
-                .eq(Like::getUserId, dto.getUserId())
-                .eq(Like::getTargetType, dto.getTargetType())
-                .page(likePage);
+        LambdaQueryWrapper<Like> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.eq(Like::getUserId, dto.getUserId())
+                .eq(Like::getTargetType, dto.getTargetType());
+        Page<Like> page = this.page(likePage, queryWrapper);
         List<LikeVo> list = likeConvert.toVoList(page.getRecords());
         return new PageResult<>(
                 list,

@@ -1,7 +1,8 @@
 package com.zeeyeh.quyvera.service.impl;
 
 import cn.hutool.core.lang.Snowflake;
-import com.baomidou.mybatisplus.core.metadata.OrderItem;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.zeeyeh.quyvera.convert.FavoriteConvert;
@@ -16,12 +17,14 @@ import com.zeeyeh.quyvera.model.vo.FavoriteVo;
 import com.zeeyeh.quyvera.service.CommentService;
 import com.zeeyeh.quyvera.service.FavoriteService;
 import com.zeeyeh.quyvera.service.PostService;
+import com.zeeyeh.quyvera.util.query.SortQuery;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 收藏表 Service服务接口实现
@@ -35,6 +38,9 @@ public class FavoriteServiceImpl extends ServiceImpl<FavoriteMapper, Favorite> i
     private final PostService postService;
     private final CommentService commentService;
     private final FavoriteConvert favoriteConvert;
+    private final Map<String, SFunction<Favorite, ?>> sortFields = Map.of(
+            "createTime", Favorite::getCreateTime
+    );
 
     public FavoriteServiceImpl(Snowflake snowflake, PostService postService, CommentService commentService, FavoriteConvert favoriteConvert) {
         this.snowflake = snowflake;
@@ -111,11 +117,11 @@ public class FavoriteServiceImpl extends ServiceImpl<FavoriteMapper, Favorite> i
     @Override
     public PageResult<FavoriteVo> listUserFavorites(FavoritePageQueryDto dto) {
         Page<Favorite> favoritePage = new Page<>(dto.getPageNumber(), dto.getPageSize());
-        favoritePage.addOrder(OrderItem.asc(dto.getSort()));
-        Page<Favorite> page = this.lambdaQuery()
-                .eq(Favorite::getUserId, dto.getUserId())
-                .eq(dto.getTargetType() != null, Favorite::getTargetType, dto.getTargetType())
-                .page(favoritePage);
+        LambdaQueryWrapper<Favorite> queryWrapper = new LambdaQueryWrapper<>();
+        SortQuery.applySort(queryWrapper, dto.getSort(), dto.getOrder(), sortFields);
+        queryWrapper.eq(Favorite::getUserId, dto.getUserId())
+                .eq(dto.getTargetType() != null, Favorite::getTargetType, dto.getTargetType());
+        Page<Favorite> page = this.page(favoritePage, queryWrapper);
         List<FavoriteVo> list = favoriteConvert.toVoList(page.getRecords());
         return new PageResult<>(
                 list,

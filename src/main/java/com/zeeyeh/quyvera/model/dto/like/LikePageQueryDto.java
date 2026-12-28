@@ -37,7 +37,7 @@ public class LikePageQueryDto {
     @Builder.Default
     @NotBlank(message = "排序字段不能为空")
     @Pattern(
-            regexp = "^(createTime|updateTime|isTop|isEssence|isLocked|viewCount|likeCount|commentCount|favoriteCount)$",
+            regexp = "^(createTime)$",
             message = "不支持的排序字段"
     )
     private String sort = "createTime";

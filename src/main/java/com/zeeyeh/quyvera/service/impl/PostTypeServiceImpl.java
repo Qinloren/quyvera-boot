@@ -2,8 +2,8 @@ package com.zeeyeh.quyvera.service.impl;
 
 import cn.hutool.core.lang.Snowflake;
 import cn.hutool.core.util.StrUtil;
-import com.baomidou.mybatisplus.core.metadata.OrderItem;
-import com.baomidou.mybatisplus.extension.conditions.query.LambdaQueryChainWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.zeeyeh.quyvera.convert.PostTypeConvert;
@@ -21,12 +21,15 @@ import com.zeeyeh.quyvera.model.vo.PostTypeVo;
 import com.zeeyeh.quyvera.service.PostTypeService;
 import com.zeeyeh.quyvera.util.BusinessAsserts;
 import com.zeeyeh.quyvera.util.query.PostTypeQuery;
+import com.zeeyeh.quyvera.util.query.SortQuery;
 import com.zeeyeh.quyvera.util.query.TimeRangeQuery;
+import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -39,6 +42,11 @@ public class PostTypeServiceImpl extends ServiceImpl<PostTypeMapper, PostType> i
 
     private final PostTypeConvert postTypeConvert;
     private final Snowflake snowflake;
+    private final Map<String, SFunction<PostType, ?>> sortFields = Map.of(
+            "sortOrder", PostType::getSortOrder,
+            "createTime", PostType::getCreateTime,
+            "updateTime", PostType::getUpdateTime
+    );
 
     public PostTypeServiceImpl(PostTypeConvert postTypeConvert, Snowflake snowflake) {
         this.postTypeConvert = postTypeConvert;
@@ -121,9 +129,9 @@ public class PostTypeServiceImpl extends ServiceImpl<PostTypeMapper, PostType> i
     @Override
     public PageResult<PostTypeVo> pageQuery(PostTypePageQueryDto dto) {
         Page<PostType> postTypePage = new Page<>(dto.getPageNumber(), dto.getPageSize());
-        postTypePage.addOrder(OrderItem.asc(dto.getSort()));
-        LambdaQueryChainWrapper<PostType> queryChainWrapper = this.lambdaQuery()
-                .eq(StrUtil.isNotBlank(dto.getCode()), PostType::getCode, dto.getCode())
+        LambdaQueryWrapper<PostType> queryChainWrapper = new LambdaQueryWrapper<>();
+        SortQuery.applySort(queryChainWrapper, dto.getSort(), dto.getOrder(), sortFields);
+        queryChainWrapper.eq(StrUtil.isNotBlank(dto.getCode()), PostType::getCode, dto.getCode())
                 .like(StrUtil.isNotBlank(dto.getName()), PostType::getName, dto.getName())
                 .like(StrUtil.isNotBlank(dto.getDescription()), PostType::getDescription, dto.getDescription())
                 .eq(StrUtil.isNotBlank(dto.getTemplateKey()), PostType::getTemplateKey, dto.getTemplateKey())
@@ -131,28 +139,20 @@ public class PostTypeServiceImpl extends ServiceImpl<PostTypeMapper, PostType> i
                 .eq(dto.getEnabled() != null, PostType::getEnabled, dto.getEnabled());
         TimeRangeQuery.applyTimeRange(queryChainWrapper, PostType::getCreateTime, dto.getCreateTime());
         TimeRangeQuery.applyTimeRange(queryChainWrapper, PostType::getUpdateTime, dto.getUpdateTime());
-        Page<PostType> page = queryChainWrapper.page(postTypePage);
-        List<PostTypeVo> list = postTypeConvert.toVoList(page.getRecords());
-        return new PageResult<>(
-                list,
-                page.getCurrent(),
-                page.getSize(),
-                page.getTotal(),
-                page.getPages(),
-                page.getCurrent() == 1,
-                page.getCurrent() >= page.getPages(),
-                page.hasPrevious(),
-                page.hasNext()
-        );
+        return buildPageResult(postTypePage, queryChainWrapper);
     }
 
     @Override
     public PageResult<PostTypeVo> pageQueryEnabled(PostTypeEnabledPageQueryDto dto) {
         Page<PostType> postTypePage = new Page<>(dto.getPageNumber(), dto.getPageSize());
-        postTypePage.addOrder(OrderItem.asc(dto.getSort()));
-        Page<PostType> page = this.lambdaQuery()
-                .eq(PostType::getEnabled, true)
-                .page(postTypePage);
+        LambdaQueryWrapper<PostType> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.eq(PostType::getEnabled, true);
+        return buildPageResult(postTypePage, queryWrapper);
+    }
+
+    @NonNull
+    private PageResult<PostTypeVo> buildPageResult(Page<PostType> postTypePage, LambdaQueryWrapper<PostType> queryWrapper) {
+        Page<PostType> page = this.page(postTypePage, queryWrapper);
         List<PostTypeVo> list = postTypeConvert.toVoList(page.getRecords());
         return new PageResult<>(
                 list,
