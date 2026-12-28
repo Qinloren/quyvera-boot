@@ -13,8 +13,12 @@ import com.zeeyeh.quyvera.model.domain.Follow;
 import com.zeeyeh.quyvera.model.domain.PageResult;
 import com.zeeyeh.quyvera.model.domain.User;
 import com.zeeyeh.quyvera.model.dto.follow.FollowPageQueryDto;
+import com.zeeyeh.quyvera.model.dto.notification.NotificationCreateDto;
+import com.zeeyeh.quyvera.model.enums.NotificationTargetType;
+import com.zeeyeh.quyvera.model.enums.NotificationType;
 import com.zeeyeh.quyvera.model.vo.FollowUserVo;
 import com.zeeyeh.quyvera.service.FollowService;
+import com.zeeyeh.quyvera.service.NotificationService;
 import com.zeeyeh.quyvera.service.UserService;
 import com.zeeyeh.quyvera.util.BusinessAsserts;
 import com.zeeyeh.quyvera.util.SecurityUtil;
@@ -38,10 +42,12 @@ public class FollowServiceImpl extends ServiceImpl<FollowMapper, Follow> impleme
     private final Map<String, SFunction<Follow, ?>> sortFields = Map.of(
             "createTime", Follow::getCreateTime
     );
+    private final NotificationService notificationService;
 
-    public FollowServiceImpl(UserService userService, Snowflake snowflake) {
+    public FollowServiceImpl(UserService userService, Snowflake snowflake, NotificationService notificationService) {
         this.userService = userService;
         this.snowflake = snowflake;
+        this.notificationService = notificationService;
     }
 
     @Override
@@ -58,7 +64,18 @@ public class FollowServiceImpl extends ServiceImpl<FollowMapper, Follow> impleme
         follow.setUserId(userId);
         follow.setFollowUserId(followUserId);
         follow.setCreateTime(OffsetDateTime.now());
-        this.getBaseMapper().saveFollow(follow);
+        if (this.getBaseMapper().saveFollow(follow) == 0) {
+            return;
+        }
+        notificationService.createNotification(NotificationCreateDto.builder()
+                        .receiverId(followUserId)
+                        .senderId(userId)
+                        .type(NotificationType.FOLLOW)
+                        .targetType(NotificationTargetType.USER)
+                        .targetId(userId)
+                        .title("收到新的关注")
+                        .content("有人关注了你。")
+                .build());
     }
 
     @Override

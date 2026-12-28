@@ -12,11 +12,11 @@ import com.zeeyeh.quyvera.mapper.PostMapper;
 import com.zeeyeh.quyvera.model.constant.ErrorCode;
 import com.zeeyeh.quyvera.model.domain.PageResult;
 import com.zeeyeh.quyvera.model.domain.Post;
+import com.zeeyeh.quyvera.model.dto.notification.NotificationCreateDto;
 import com.zeeyeh.quyvera.model.dto.post.*;
-import com.zeeyeh.quyvera.model.enums.PostMetaFlagType;
-import com.zeeyeh.quyvera.model.enums.PostStatType;
-import com.zeeyeh.quyvera.model.enums.PostStatus;
+import com.zeeyeh.quyvera.model.enums.*;
 import com.zeeyeh.quyvera.model.vo.PostVo;
+import com.zeeyeh.quyvera.service.NotificationService;
 import com.zeeyeh.quyvera.service.PostService;
 import com.zeeyeh.quyvera.util.BusinessAsserts;
 import com.zeeyeh.quyvera.util.query.SortQuery;
@@ -26,9 +26,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
+import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * 帖子表 Service服务接口实现
@@ -48,10 +48,12 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
             "createTime", Post::getCreateTime,
             "updateTime", Post::getUpdateTime
     );
+    private final NotificationService notificationService;
 
-    public PostServiceImpl(PostConvert postConvert, Snowflake snowflake) {
+    public PostServiceImpl(PostConvert postConvert, Snowflake snowflake, NotificationService notificationService) {
         this.postConvert = postConvert;
         this.snowflake = snowflake;
+        this.notificationService = notificationService;
     }
 
     @Override
@@ -85,6 +87,7 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
     public PostVo updatePost(Long postId, PostUpdateDto dto) {
         Post post = this.getById(postId);
         BusinessAsserts.check(post == null, ErrorCode.POST_NOT_EXIST);
+        PostStatus oldStatus = post.getStatus();
         boolean isUpdateUserId = dto.getUserId() != null && !Objects.equals(post.getUserId(), dto.getUserId());
         boolean isUpdatePlateId = dto.getPlateId() != null && !Objects.equals(post.getPlateId(), dto.getPlateId());
         boolean isUpdateTitle = StrUtil.isNotBlank(dto.getTitle()) && !Objects.equals(post.getTitle(), dto.getTitle());
@@ -120,6 +123,10 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
                 .eq(Post::getId, postId)
                 .update(), ErrorCode.POST_UPDATE_FAILED);
         post = this.getById(postId);
+        if (isUpdateStatus && oldStatus == PostStatus.PENDING
+                && (dto.getStatus() == PostStatus.PUBLISHED || dto.getStatus() == PostStatus.REJECTED)) {
+            createPostAuditNotification(post, dto.getStatus());
+        }
         return postConvert.toVo(post);
     }
 
@@ -128,10 +135,16 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
     public PostVo updateStatus(Long postId, PostStatus status) {
         Post post = this.getById(postId);
         BusinessAsserts.check(post == null, ErrorCode.POST_NOT_EXIST);
+        boolean shouldNotify = post.getStatus() == PostStatus.PENDING
+                && (status == PostStatus.PUBLISHED || status == PostStatus.REJECTED);
         BusinessAsserts.check(!this.lambdaUpdate()
                 .set(Post::getStatus, status)
                 .eq(Post::getId, postId)
                 .update(), ErrorCode.POST_STATUS_UPDATE_FAILED);
+        post.setStatus(status);
+        if (shouldNotify) {
+            createPostAuditNotification(post, status);
+        }
         return postConvert.toVo(post);
     }
 
@@ -232,6 +245,88 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         BusinessAsserts.check(
                 this.getBaseMapper().updateMetaFlag(postId, type, enabled) == 0,
                 ErrorCode.POST_NOT_EXIST);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void auditPost(PostAuditDto dto) {
+        // 校验审核状态
+        BusinessAsserts.check(
+                dto == null
+                        || dto.getPostId() == null
+                        || (dto.getStatus() != PostStatus.PUBLISHED
+                        && dto.getStatus() != PostStatus.REJECTED),
+                ErrorCode.POST_INVALID_AUDIT_STATUS
+        );
+        // 查询帖子
+        Post post = this.getById(dto.getPostId());
+        BusinessAsserts.check(post == null, ErrorCode.POST_NOT_EXIST);
+
+        // 仅允许审核待审核帖子
+        BusinessAsserts.check(!this.lambdaUpdate()
+                .set(Post::getStatus, dto.getStatus())
+                .eq(Post::getId, dto.getPostId())
+                .eq(Post::getStatus, PostStatus.PENDING)
+                .update(), ErrorCode.POST_STATUS_UPDATE_FAILED);
+
+        // 创建审核结果通知
+        createPostAuditNotification(post, dto.getStatus());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void batchAuditPost(Collection<PostAuditDto> dto) {
+        BusinessAsserts.check(dto == null || dto.isEmpty(), ErrorCode.POST_AUDIT_COLLECTION_EMPTY);
+        // 使用 LinkedHashMap 去重，同时保留审核顺序
+        Map<Long, PostAuditDto> auditMap = new LinkedHashMap<>();
+        for (PostAuditDto auditDto : dto) {
+            BusinessAsserts.check(
+                    auditDto == null || auditDto.getPostId() == null || (auditDto.getStatus() != PostStatus.PUBLISHED && auditDto.getStatus() != PostStatus.REJECTED),
+                    ErrorCode.POST_INVALID_AUDIT_STATUS);
+            PostAuditDto previous = auditMap.putIfAbsent(auditDto.getPostId(), auditDto);
+            // 同一批次不能对同一帖子提交不同审核结果
+            BusinessAsserts.check(previous != null && previous.getStatus() != auditDto.getStatus(), ErrorCode.POST_INVALID_AUDIT_STATUS);
+        }
+        // 批量查询帖子
+        List<Long> postIds = new ArrayList<>(auditMap.keySet());
+        List<Post> posts = this.listByIds(postIds);
+        // 转换为 Map
+        Map<Long, Post> postMap = posts.stream().collect(Collectors.toMap(Post::getId, Function.identity()));
+        // 检查帖子是否全部存在
+        BusinessAsserts.check(postMap.size() != postIds.size(), ErrorCode.POST_NOT_EXIST);
+        // 执行批量审核
+        for (PostAuditDto auditDto : auditMap.values()) {
+            Post post = postMap.get(auditDto.getPostId());
+            // 仅允许审核待审核帖子
+            BusinessAsserts.check(!this.lambdaUpdate()
+                    .set(Post::getStatus, auditDto.getStatus())
+                    .eq(Post::getId, auditDto.getPostId())
+                    .eq(Post::getStatus, PostStatus.PENDING)
+                    .update(), ErrorCode.POST_STATUS_UPDATE_FAILED);
+            // 创建审核结果通知
+            createPostAuditNotification(post, auditDto.getStatus());
+        }
+    }
+
+    /**
+     * 创建帖子审核结果通知
+     * @param post 帖子
+     * @param status 帖子状态
+     */
+    private void createPostAuditNotification(Post post, PostStatus status) {
+        if (post == null || post.getUserId() == null) {
+            return;
+        }
+        boolean approved = status == PostStatus.PUBLISHED;
+        notificationService.createNotification(NotificationCreateDto.builder()
+                        .receiverId(post.getUserId())
+                        .type(NotificationType.SYSTEM)
+                        .targetType(NotificationTargetType.POST)
+                        .targetId(post.getId())
+                        .postId(post.getId())
+                        .title(approved ? "帖子审核通过" : "帖子审核未通过")
+                        .content(approved ? "你的帖子已通过审核" : "你的帖子未通过审核")
+                .build());
     }
 }
 

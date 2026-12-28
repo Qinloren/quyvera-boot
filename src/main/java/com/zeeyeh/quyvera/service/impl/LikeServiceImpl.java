@@ -7,15 +7,17 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.zeeyeh.quyvera.convert.LikeConvert;
 import com.zeeyeh.quyvera.mapper.LikeMapper;
+import com.zeeyeh.quyvera.model.domain.Comment;
 import com.zeeyeh.quyvera.model.domain.Like;
 import com.zeeyeh.quyvera.model.domain.PageResult;
+import com.zeeyeh.quyvera.model.domain.Post;
 import com.zeeyeh.quyvera.model.dto.like.LikePageQueryDto;
-import com.zeeyeh.quyvera.model.enums.CommentStatType;
-import com.zeeyeh.quyvera.model.enums.LikeTargetType;
-import com.zeeyeh.quyvera.model.enums.PostStatType;
+import com.zeeyeh.quyvera.model.dto.notification.NotificationCreateDto;
+import com.zeeyeh.quyvera.model.enums.*;
 import com.zeeyeh.quyvera.model.vo.LikeVo;
 import com.zeeyeh.quyvera.service.CommentService;
 import com.zeeyeh.quyvera.service.LikeService;
+import com.zeeyeh.quyvera.service.NotificationService;
 import com.zeeyeh.quyvera.service.PostService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,12 +42,14 @@ public class LikeServiceImpl extends ServiceImpl<LikeMapper, Like> implements Li
     private final Map<String, SFunction<Like, ?>> sortFields = Map.of(
             "createTime", Like::getCreateTime
     );
+    private final NotificationService notificationService;
 
-    public LikeServiceImpl(Snowflake snowflake, LikeConvert likeConvert, PostService postService, CommentService commentService) {
+    public LikeServiceImpl(Snowflake snowflake, LikeConvert likeConvert, PostService postService, CommentService commentService, NotificationService notificationService) {
         this.snowflake = snowflake;
         this.likeConvert = likeConvert;
         this.postService = postService;
         this.commentService = commentService;
+        this.notificationService = notificationService;
     }
 
     @Override
@@ -64,6 +68,7 @@ public class LikeServiceImpl extends ServiceImpl<LikeMapper, Like> implements Li
             case POST -> postService.incrementStatCount(targetId, PostStatType.LIKE);
             case COMMENT -> commentService.incrementStatCount(targetId, CommentStatType.LIKE);
         }
+        createLikeNotification(userId, type, targetId);
     }
 
     @Override
@@ -132,6 +137,45 @@ public class LikeServiceImpl extends ServiceImpl<LikeMapper, Like> implements Li
                 page.hasPrevious(),
                 page.hasNext()
         );
+    }
+
+    /**
+     * 创建点赞通知
+     * @param userId 触发者Id
+     * @param type 点赞类型
+     * @param targetId 目标Id
+     */
+    private void createLikeNotification(Long userId, LikeTargetType type, Long targetId) {
+        NotificationCreateDto notificationCreateDto = new NotificationCreateDto();
+        notificationCreateDto.setSenderId(userId);
+        notificationCreateDto.setTargetId(targetId);
+        switch (type) {
+            case POST -> {
+                Post post = postService.getById(targetId);
+                if (post == null || userId.equals(post.getUserId())) {
+                    return;
+                }
+                notificationCreateDto.setReceiverId(post.getUserId());
+                notificationCreateDto.setType(NotificationType.LIKE_POST);
+                notificationCreateDto.setTargetType(NotificationTargetType.POST);
+                notificationCreateDto.setPostId(post.getId());
+                notificationCreateDto.setTitle("收到新的点赞");
+                notificationCreateDto.setContent("有人点赞了你的帖子。");
+            }
+            case COMMENT -> {
+                Comment comment = commentService.getById(targetId);
+                if (comment == null || userId.equals(comment.getUserId())) {
+                    return;
+                }
+                notificationCreateDto.setReceiverId(comment.getUserId());
+                notificationCreateDto.setType(NotificationType.LIKE_COMMENT);
+                notificationCreateDto.setTargetType(NotificationTargetType.COMMENT);
+                notificationCreateDto.setPostId(comment.getPostId());
+                notificationCreateDto.setTitle("收到新的点赞");
+                notificationCreateDto.setContent("有人点赞了你的评论。");
+            }
+        }
+        notificationService.createNotification(notificationCreateDto);
     }
 }
 

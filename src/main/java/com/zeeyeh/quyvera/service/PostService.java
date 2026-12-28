@@ -9,6 +9,8 @@ import com.zeeyeh.quyvera.model.enums.PostStatType;
 import com.zeeyeh.quyvera.model.enums.PostStatus;
 import com.zeeyeh.quyvera.model.vo.PostVo;
 
+import java.util.Collection;
+
 /**
  * 帖子表 Service服务接口
  * @author Qinloren
@@ -94,4 +96,18 @@ public interface PostService extends IService<Post> {
      * @param enabled 是否启用
      */
     void updateMetaFlag(Long postId, PostMetaFlagType type, Boolean enabled);
+
+    /**
+     * 审核帖子
+     *
+     * @param dto 审核参数
+     */
+    void auditPost(PostAuditDto dto);
+
+    /**
+     * 批量审核帖子
+     *
+     * @param dto 批量审核参数
+     */
+    void batchAuditPost(Collection<PostAuditDto> dto);
 }

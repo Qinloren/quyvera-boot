@@ -34,6 +34,8 @@ public enum ErrorCode {
     POST_TYPE_NOT_SUPPORT_REF(33006, "不支持的帖子类型标识"),
     POST_TYPE_ENABLE_FAILED(33007, "帖子类型启用失败"),
     POST_TYPE_DISABLE_FAILED(33008, "帖子类型禁用失败"),
+    POST_INVALID_AUDIT_STATUS(33009, "帖子当前不处于待审核状态"),
+    POST_AUDIT_COLLECTION_EMPTY(33010, "请选择需要审核的帖子"),
 
     POST_NOT_EXIST(34001, "帖子不存在"),
     POST_CREATE_FAILED(34002, "帖子创建失败"),
@@ -59,6 +61,12 @@ public enum ErrorCode {
     ANNOUNCEMENT_CURRENT_STATUS_NOT_SUPPORT(36006, "公告当前状态不支持此操作"),
     ANNOUNCEMENT_ALREADY_PUBLISHED(36007, "公告已发布不能重复发布"),
     ANNOUNCEMENT_PUBLISH_FAILED(36008, "公告发布失败"),
+
+    NOTIFICATION_NOT_EXIST(37001, "通知不存在"),
+    NOTIFICATION_CREATE_FAILED(37002, "通知创建失败"),
+    NOTIFICATION_READ_FAILED(37005, "通知阅读失败"),
+    NOTIFICATION_MARK_ALL_READ_FAILED(37006, "通知标记已读失败"),
+    NOTIFICATION_ANNOUNCEMENT_BATCH_CREATE_FAILED(36009, "通过通知批量创建失败"),
     ;
     private final Integer code;
     private final String key;

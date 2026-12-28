@@ -16,12 +16,18 @@ import com.zeeyeh.quyvera.model.dto.announcement.AnnouncementPageQueryDto;
 import com.zeeyeh.quyvera.model.dto.announcement.AnnouncementUpdateDto;
 import com.zeeyeh.quyvera.model.enums.AnnouncementStatus;
 import com.zeeyeh.quyvera.model.vo.AnnouncementVo;
+import com.zeeyeh.quyvera.service.AnnouncementNotificationAsyncService;
 import com.zeeyeh.quyvera.service.AnnouncementService;
+import com.zeeyeh.quyvera.service.NotificationService;
+import com.zeeyeh.quyvera.service.UserService;
 import com.zeeyeh.quyvera.util.BusinessAsserts;
 import com.zeeyeh.quyvera.util.SecurityUtil;
 import com.zeeyeh.quyvera.util.query.SortQuery;
 import com.zeeyeh.quyvera.util.query.TimeRangeQuery;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -42,10 +48,16 @@ public class AnnouncementServiceImpl extends ServiceImpl<AnnouncementMapper, Ann
             "createTime", Announcement::getCreateTime,
             "publishedTime", Announcement::getPublishedTime
     );
+    private final NotificationService notificationService;
+    private final UserService userService;
+    private final AnnouncementNotificationAsyncService announcementNotificationAsyncService;
 
-    public AnnouncementServiceImpl(AnnouncementConvert announcementConvert, Snowflake snowflake) {
+    public AnnouncementServiceImpl(AnnouncementConvert announcementConvert, Snowflake snowflake, NotificationService notificationService, UserService userService, AnnouncementNotificationAsyncService announcementNotificationAsyncService) {
         this.announcementConvert = announcementConvert;
         this.snowflake = snowflake;
+        this.notificationService = notificationService;
+        this.userService = userService;
+        this.announcementNotificationAsyncService = announcementNotificationAsyncService;
     }
 
     @Override
@@ -117,6 +129,7 @@ public class AnnouncementServiceImpl extends ServiceImpl<AnnouncementMapper, Ann
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void publishAnnouncement(Long announcementId) {
         Announcement announcement = this.getById(announcementId);
         BusinessAsserts.check(announcement == null, ErrorCode.ANNOUNCEMENT_NOT_EXIST);
@@ -127,6 +140,15 @@ public class AnnouncementServiceImpl extends ServiceImpl<AnnouncementMapper, Ann
                 .eq(Announcement::getId, announcementId)
                 .eq(Announcement::getStatus, announcement.getStatus())
                 .update(), ErrorCode.ANNOUNCEMENT_PUBLISH_FAILED);
+        // 更新实体状态
+        announcement = this.getById(announcementId);
+        String title = announcement.getTitle();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                announcementNotificationAsyncService.sendNotification(announcementId, title);
+            }
+        });
     }
 
     @Override
@@ -199,7 +221,3 @@ public class AnnouncementServiceImpl extends ServiceImpl<AnnouncementMapper, Ann
         return announcementConvert.toVoList(list);
     }
 }
-
-
-
-
