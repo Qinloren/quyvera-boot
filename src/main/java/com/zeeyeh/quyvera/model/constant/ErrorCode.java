@@ -67,6 +67,16 @@ public enum ErrorCode {
     NOTIFICATION_READ_FAILED(37005, "通知阅读失败"),
     NOTIFICATION_MARK_ALL_READ_FAILED(37006, "通知标记已读失败"),
     NOTIFICATION_ANNOUNCEMENT_BATCH_CREATE_FAILED(36009, "通过通知批量创建失败"),
+
+    REPORT_NOT_EXIST(38001, "举报记录不存在"),
+    REPORT_CREATE_FAILED(38002, "举报提交失败"),
+    REPORT_INVALID_TARGET(38003, "举报目标不合法或不存在"),
+    REPORT_DUPLICATE_PENDING(38004, "该举报已经提交，请勿重复举报"),
+    REPORT_CANNOT_REPORT_SELF(38005, "不能举报自己"),
+    REPORT_OTHER_REASON_REQUIRED(38006, "其他举报原因必须填写补充说明"),
+    REPORT_INVALID_HANDLE_STATUS(38007, "不支持的举报处理状态"),
+    REPORT_ALREADY_HANDLED(38008, "该举报已经处理，不能重复审核"),
+    REPORT_HANDLE_CONFLICT(38009, "该举报已经被其他管理员处理"),
     ;
     private final Integer code;
     private final String key;
