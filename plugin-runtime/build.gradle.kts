@@ -19,6 +19,7 @@ repositories {
 dependencies {
     api(project(":plugin-sdk"))
     implementation(project(":plugin-weaver"))
+    implementation(project(":plugin-package"))
     implementation("org.yaml:snakeyaml:2.4")
 }
 

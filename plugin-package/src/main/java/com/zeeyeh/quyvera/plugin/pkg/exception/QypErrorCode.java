@@ -1,0 +1,27 @@
+package com.zeeyeh.quyvera.plugin.pkg.exception;
+
+/**
+ * QYP插件分发包错误类型。
+ * @author Qinloren
+ * @date 2026/12/30 14:48
+ */
+public enum QypErrorCode {
+    INVALID_PACKAGE,
+    INVALID_MANIFEST,
+    UNSUPPORTED_FORMAT_VERSION,
+    UNSUPPORTED_ALGORITHM,
+    MISSING_ENTRY,
+    DUPLICATE_ENTRY,
+    INVALID_ENTRY,
+    PACKAGE_TOO_LARGE,
+    INVALID_KEY,
+    KEY_NOT_FOUND,
+    UNTRUSTED_SIGNER,
+    ENCRYPTION_FAILED,
+    DECRYPTION_FAILED,
+    DIGEST_MISMATCH,
+    SIGNATURE_FAILED,
+    INVALID_SIGNATURE,
+    METADATA_MISMATCH,
+    IO_ERROR
+}

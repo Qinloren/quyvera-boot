@@ -49,9 +49,7 @@ public final class DefaultPluginEventBus implements PluginEventPublisher {
             }
             try (lease) {
                 entry.fire(event);
-            } catch (VirtualMachineError | ThreadDeath fatal) {
-                throw fatal;
-            } catch (Throwable e) {
+            }catch (Throwable e) {
                 logger.log(System.Logger.Level.ERROR, "插件事件回调失败: " + entry.owner(), e);
             }
         }

@@ -1,3 +1,5 @@
+import org.gradle.jvm.tasks.Jar
+
 plugins {
     java
     alias(libs.plugins.spring.boot)
@@ -74,4 +76,16 @@ dependencies {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+}
+
+evaluationDependsOn(":plugin-weaver")
+val weaverAgentJar = project(":plugin-weaver").tasks.named<Jar>("agentJar")
+
+tasks.named<JavaExec>("bootRun") {
+    dependsOn(weaverAgentJar)
+
+    doFirst {
+        val agentFile = weaverAgentJar.get().archiveFile.get().asFile
+        jvmArgs("-javaagent:${agentFile.absolutePath}")
+    }
 }
