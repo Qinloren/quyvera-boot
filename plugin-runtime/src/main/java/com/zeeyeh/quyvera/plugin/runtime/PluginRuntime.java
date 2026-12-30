@@ -1,6 +1,11 @@
 package com.zeeyeh.quyvera.plugin.runtime;
 
+import com.zeeyeh.quyvera.plugin.pkg.QypPackageManager;
+import com.zeeyeh.quyvera.plugin.pkg.crypto.CryptoRegistry;
+import com.zeeyeh.quyvera.plugin.pkg.crypto.PluginKeyCodec;
+import com.zeeyeh.quyvera.plugin.pkg.util.DigestUtil;
 import com.zeeyeh.quyvera.plugin.runtime.config.DefaultPluginConfig;
+import com.zeeyeh.quyvera.plugin.runtime.constant.PluginStorageConstants;
 import com.zeeyeh.quyvera.plugin.runtime.context.DefaultPluginContext;
 import com.zeeyeh.quyvera.plugin.runtime.discovery.PluginScanner;
 import com.zeeyeh.quyvera.plugin.runtime.event.DefaultPluginEventBus;
@@ -10,7 +15,9 @@ import com.zeeyeh.quyvera.plugin.runtime.loader.PluginLoader;
 import com.zeeyeh.quyvera.plugin.runtime.logging.DefaultPluginLogger;
 import com.zeeyeh.quyvera.plugin.runtime.metadata.PluginManifest;
 import com.zeeyeh.quyvera.plugin.runtime.metadata.PluginManifestReader;
+import com.zeeyeh.quyvera.plugin.runtime.storage.*;
 import com.zeeyeh.quyvera.plugin.runtime.transform.PatchCoordinator;
+import com.zeeyeh.quyvera.plugin.runtime.util.StorageFileUtil;
 import com.zeeyeh.quyvera.plugin.sdk.api.PluginMeta;
 import com.zeeyeh.quyvera.plugin.sdk.event.PluginEvent;
 import com.zeeyeh.quyvera.plugin.sdk.extension.ExtensionPoint;
@@ -58,8 +65,15 @@ public final class PluginRuntime implements AutoCloseable {
     private final String apiVersion;
     private final Duration drainTimeout;
     private final PluginManifestReader reader = new PluginManifestReader();
-    private final PluginScanner scanner = new PluginScanner(reader);
-    private final PluginLoader loader;
+    private final ClassLoader hostLoader;
+    private final char[] keystorePassword;
+    private PluginScanner scanner;
+    private PluginLoader loader;
+    private PluginKeyCodec keyCodec;
+    private PluginKeyStorage keyStorage;
+    private PluginTrustStorage trustStorage;
+    private PluginPackageStorage packageStorage;
+    private PluginStorageRegistry storageRegistry;
     private final DefaultPluginEventBus events = new DefaultPluginEventBus();
     private final DefaultExtensionRegistry extensions;
     private final TransformerInstaller installer;
@@ -74,11 +88,11 @@ public final class PluginRuntime implements AutoCloseable {
     private boolean startupHandled;
     private boolean closed;
 
-    public PluginRuntime(Path pluginsDirectory, Class<?> hostAnchor, String apiVersion) {
-        this(pluginsDirectory, hostAnchor, apiVersion, Duration.ofSeconds(15));
+    public PluginRuntime(Path pluginsDirectory, Class<?> hostAnchor, String apiVersion, char[] keystorePassword) {
+        this(pluginsDirectory, hostAnchor, apiVersion, Duration.ofSeconds(15), keystorePassword);
     }
 
-    public PluginRuntime(Path pluginsDirectory, Class<?> hostAnchor, String apiVersion, Duration drainTimeout) {
+    public PluginRuntime(Path pluginsDirectory, Class<?> hostAnchor, String apiVersion, Duration drainTimeout, char[] keystorePassword) {
         this.root = Objects.requireNonNull(pluginsDirectory).toAbsolutePath().normalize();
         Objects.requireNonNull(hostAnchor);
         this.apiVersion = Objects.requireNonNull(apiVersion).trim();
@@ -89,19 +103,20 @@ public final class PluginRuntime implements AutoCloseable {
         if (drainTimeout.isNegative() || drainTimeout.isZero()) {
             throw new IllegalArgumentException("等待时间必须大于0");
         }
-        ClassLoader hostLoader = Objects.requireNonNull(hostAnchor.getClassLoader(), "宿主不能由Bootstrap Loader加载");
-        if (!hostAnchor.getName().startsWith("com.zeeyeh.quyvera.")
-            || hostAnchor.getName().startsWith("com.zeeyeh.quyvera.plugin.")) {
+        if (keystorePassword == null || keystorePassword.length == 0) {
+            throw new IllegalArgumentException("插件密钥库密码不能为空");
+        }
+        this.hostLoader = Objects.requireNonNull(hostAnchor.getClassLoader(), "宿主不能由Bootstrap Loader加载");
+        if (!hostAnchor.getName().startsWith("com.zeeyeh.quyvera.") || hostAnchor.getName().startsWith("com.zeeyeh.quyvera.plugin.")) {
             throw new IllegalArgumentException("hostAnchor必须是Quyvera实际宿主业务类");
         }
         var source = Objects.requireNonNull(hostAnchor.getProtectionDomain().getCodeSource(), "宿主缺少CodeSource");
-        this.loader = new PluginLoader(hostLoader);
         this.extensions = new DefaultExtensionRegistry(hostLoader);
-        this.installer = new TransformerInstaller(InstrumentationProvider.getInstrumentation(),
-            new TransformPlanRegistry(), hostLoader,
-            Objects.requireNonNull(source.getLocation()));
+        this.installer = new TransformerInstaller(InstrumentationProvider.getInstrumentation(), new TransformPlanRegistry(), hostLoader, Objects.requireNonNull(source.getLocation()));
         this.coordinator = new PatchCoordinator(installer);
+        this.keystorePassword = keystorePassword.clone();
     }
+
 
     public void initialize() {
         manage(() -> {
@@ -112,20 +127,55 @@ public final class PluginRuntime implements AutoCloseable {
                 throw new IllegalStateException("当前JVM已经存在一个PluginRuntime");
             }
             try {
-                Files.createDirectories(root);
+                root = StorageFileUtil.initializeDirectory(root);
                 root = root.toRealPath();
+                initializeStorage();
                 installer.install();
                 initialized = true;
+                Arrays.fill(keystorePassword, '\0');
                 return null;
-            } catch (Exception | LinkageError e) {
+            } catch (Exception | Error e) {
+                closeStorage();
                 ACTIVE_RUNTIME.compareAndSet(this, null);
                 throw e;
             }
         });
     }
 
+
     /**
-     * 只发现已安装的JAR，暂不执行插件代码.
+     * 初始化插件分发包及密钥持久化组件。
+     */
+    private void initializeStorage() throws IOException {
+        CryptoRegistry cryptoRegistry = CryptoRegistry.createDefault();
+        keyCodec = new PluginKeyCodec(cryptoRegistry);
+        keyStorage = new PluginKeyStorage(root, keystorePassword);
+        trustStorage = new PluginTrustStorage(root, keyCodec);
+        QypPackageManager packageManager = new QypPackageManager(cryptoRegistry, keyStorage, trustStorage);
+        packageStorage = new PluginPackageStorage(root, packageManager);
+        storageRegistry = new PluginStorageRegistry(root);
+        loader = new PluginLoader(hostLoader, packageManager);
+        scanner = new PluginScanner(storageRegistry, packageStorage, loader);
+    }
+
+    /**
+     * 释放插件持久化存储组件。
+     */
+    private void closeStorage() {
+        if (keyStorage != null) {
+            keyStorage.close();
+        }
+        scanner = null;
+        loader = null;
+        packageStorage = null;
+        storageRegistry = null;
+        trustStorage = null;
+        keyStorage = null;
+        keyCodec = null;
+    }
+
+    /**
+     * 根据持久化记录发现已安装的QYP插件，暂不执行插件代码。
      * @return 插件列表
      */
     public List<PluginInfo> loadAll() {
@@ -135,13 +185,13 @@ public final class PluginRuntime implements AutoCloseable {
                 return listPlugins();
             }
             Map<String, PluginInstance> discovered = new HashMap<>();
-            for (var candidate : scanner.scan(root)) {
+            for (var candidate : scanner.scan()) {
                 var instance = new PluginInstance(candidate.jar(), candidate.manifest());
                 if (discovered.putIfAbsent(instance.id(), instance) != null) {
                     throw new IllegalStateException("插件ID重复: " + instance.id());
                 }
             }
-            Path enabled = root.resolve("enabled.list");
+            Path enabled = root.resolve(PluginStorageConstants.ENABLED_FILE);
             Set<String> saved = new LinkedHashSet<>();
             if (Files.exists(enabled, LinkOption.NOFOLLOW_LINKS)) {
                 if (!Files.isRegularFile(enabled, LinkOption.NOFOLLOW_LINKS)) {
@@ -236,47 +286,56 @@ public final class PluginRuntime implements AutoCloseable {
         activatePrepared();
     }
 
+
     /**
-     * 安装只复制和验证元数据；不会自动启用.
-     * @param externalJar 外部插件JAR文件路径
-     * @return 插件信息
+     * 安装加密QYP分发包。
+     * 安装期间验证签名、解密载荷及描述信息，但不自动启用。
+     * @param externalPackage 外部QYP文件路径
+     * @return 插件安装信息
      */
-    public PluginInfo install(Path externalJar) {
+    public PluginInfo install(Path externalPackage) {
         return manage(() -> {
             requireOperational();
-            if (!Files.isRegularFile(externalJar, LinkOption.NOFOLLOW_LINKS)) {
-                throw new IllegalArgumentException("插件源不是普通文件");
-            }
-            Path stage = Files.createTempFile(root, ".install-", ".jar");
+            PluginStorageEntry entry = packageStorage.store(externalPackage);
+            boolean committed = false;
             try {
-                Files.copy(externalJar, stage, StandardCopyOption.REPLACE_EXISTING);
-                PluginManifest manifest = reader.read(stage);
-                checkApi(manifest);
-                String id = manifest.pluginMeta().id();
-                if (plugins.containsKey(id)) {
+                String id = entry.pluginId();
+                if (plugins.containsKey(id) || storageRegistry.contains(id)) {
                     throw new IllegalStateException("插件已安装: " + id);
                 }
-                Path dir = root.resolve(id);
-                if (Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
-                    if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
-                        throw new IOException("插件目录非法: " + dir);
-                    }
-                } else {
-                    Files.createDirectory(dir);
-                }
-                Path jar = dir.resolve(id + ".jar");
-                if (Files.exists(jar, LinkOption.NOFOLLOW_LINKS)) {
-                    throw new IllegalStateException("插件JAR已存在: " + jar);
-                }
-                Files.move(stage, jar);
-                // 同一受管根目录，不覆盖已有插件。
-                PluginInstance instance = new PluginInstance(jar, manifest);
+                Path packagePath = packageStorage.resolve(entry);
+                PluginManifest manifest = loader.readManifest(packagePath);
+                validateStorageEntry(entry, manifest);
+                checkApi(manifest);
+                PluginInstance instance = new PluginInstance(packagePath, manifest);
+                storageRegistry.register(entry);
+                committed = true;
                 plugins.put(id, instance);
                 return info(instance);
-            } finally {
-                Files.deleteIfExists(stage);
+            } catch (Exception | Error failure) {
+                if (!committed) {
+                    try {
+                        packageStorage.delete(entry);
+                    } catch (Exception cleanup) {
+                        failure.addSuppressed(cleanup);
+                    }
+                }
+                throw failure;
             }
         });
+    }
+
+    /**
+     * 校验持久化安装记录与实际插件描述是否一致。
+     */
+    private static void validateStorageEntry(PluginStorageEntry entry, PluginManifest manifest) {
+        PluginMeta meta = manifest.pluginMeta();
+        if (!entry.pluginId().equals(meta.id())) {
+            throw new IllegalArgumentException("插件存储记录与实际插件ID不一致");
+        }
+        if (!entry.version().equals(meta.version())) {
+            throw new IllegalArgumentException("插件存储记录与实际插件版本不一致");
+        }
     }
 
     /**
@@ -366,24 +425,36 @@ public final class PluginRuntime implements AutoCloseable {
         }
     }
 
+
     /**
-     * 禁用并删除受管JAR；保留config.yml等数据文件.
-     * @param id 插件Id
+     * 禁用并卸载插件。
+     * 保留插件运行数据、配置文件及已导入的密钥。
+     * @param id 插件ID
      */
     public void uninstall(String id) {
         manage(() -> {
             requireOperational();
             PluginInstance instance = requirePlugin(id);
+            PluginStorageEntry entry = storageRegistry.find(id).orElseThrow(() -> new IllegalStateException("插件存储记录不存在: " + id));
+            if (!packageStorage.resolve(entry).equals(instance.jar)) {
+                throw new IllegalStateException("插件存储记录与运行时路径不一致: " + id);
+            }
             disableInternal(instance);
             if (instance.activation != null) {
                 throw new IllegalStateException("插件仍在内存中");
             }
-            Files.deleteIfExists(instance.jar);
+            storageRegistry.remove(id);
             instance.state = PluginState.UNLOADED;
             plugins.remove(id, instance);
+            try {
+                packageStorage.delete(entry);
+            } catch (IOException e) {
+                throw new IOException("插件已从注册表卸载，但残留QYP文件清理失败: " + id, e);
+            }
             return null;
         });
     }
+
 
     public List<PluginInfo> listPlugins() {
         return plugins.values().stream().sorted(Comparator.comparing(PluginInstance::id)).map(PluginRuntime::info)
@@ -407,7 +478,8 @@ public final class PluginRuntime implements AutoCloseable {
     }
 
     /**
-     * 关闭时不修改启用清单，下次启动恢复原先期望状态.
+     * 关闭插件运行时。
+     * 不修改启用清单，下次启动恢复原先期望状态。
      */
     public void shutdown() {
         if (CallbackGate.inCallback() || managementLock.isHeldByCurrentThread()) {
@@ -428,12 +500,15 @@ public final class PluginRuntime implements AutoCloseable {
             if (installer.isInstalled() && !installer.uninstall()) {
                 throw new IllegalStateException("Transformer注销失败");
             }
+            closeStorage();
+            Arrays.fill(keystorePassword, '\0');
             closed = true;
             ACTIVE_RUNTIME.compareAndSet(this, null);
         } finally {
             managementLock.unlock();
         }
     }
+
 
     @Override
     public void close() {
@@ -442,8 +517,9 @@ public final class PluginRuntime implements AutoCloseable {
 
     private void prepare(PluginInstance instance) throws Exception {
         checkApi(instance.manifest);
+        Path dataDirectory = resolveDataDirectory(instance.id());
         Map<String, Object> config = new LinkedHashMap<>(instance.manifest.defaultConfig());
-        config.putAll(reader.readConfig(instance.jar.getParent().resolve("config.yml")));
+        config.putAll(reader.readConfig(dataDirectory.resolve("config.yml")));
         PluginLoader.Prepared prepared = loader.prepare(instance.jar, instance.manifest);
         String token = UUID.randomUUID().toString();
         CallbackGate gate = new CallbackGate(prepared.classLoader());
@@ -467,6 +543,19 @@ public final class PluginRuntime implements AutoCloseable {
             instance.error = describe(e);
             throw e;
         }
+    }
+
+    /**
+     * 获取指定插件的独立运行数据目录。
+     * @param pluginId 插件ID
+     * @return 插件数据目录
+     * @throws IOException 数据目录初始化失败
+     */
+    private Path resolveDataDirectory(String pluginId) throws IOException {
+        PluginManifest.validateId(pluginId);
+        Path dataRoot = StorageFileUtil.initializeDirectory(root.resolve(PluginStorageConstants.DATA_DIRECTORY));
+        String directoryName = DigestUtil.sha256Hex(pluginId.getBytes(StandardCharsets.UTF_8));
+        return StorageFileUtil.initializeDirectory(dataRoot.resolve(directoryName));
     }
 
     private void runLifecycle(PluginInstance instance) throws Exception {
@@ -628,8 +717,7 @@ public final class PluginRuntime implements AutoCloseable {
         try {
             Files.write(temp, next.stream().sorted().toList(), StandardCharsets.UTF_8);
             // 不支持原子替换时明确失败，避免写坏启用清单。
-            Files.move(temp, root.resolve("enabled.list"), StandardCopyOption.ATOMIC_MOVE,
-                StandardCopyOption.REPLACE_EXISTING);
+            Files.move(temp, root.resolve(PluginStorageConstants.ENABLED_FILE), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             desiredEnabled.clear();
             desiredEnabled.addAll(next);
         } finally {
@@ -704,5 +792,37 @@ public final class PluginRuntime implements AutoCloseable {
 
     private static PluginInfo info(PluginInstance i) {
         return new PluginInfo(i.manifest.pluginMeta(), i.state, i.error, i.jar);
+    }
+
+    /**
+     * 导入指定插件的独立解密密钥。
+     * @param pluginId 插件ID
+     * @param keyId 解密密钥ID
+     * @param cryptoVersion 加密协议版本
+     * @param encoded Base64编码的解密密钥
+     */
+    public void registerEncryptionKey(String pluginId, String keyId, int cryptoVersion, String encoded) {
+        manage(() -> {
+            requireInitialized();
+            var key = keyCodec.decodeEncryptionKey(encoded, cryptoVersion);
+            keyStorage.register(pluginId, keyId, key);
+            return null;
+        });
+    }
+
+    /**
+     * 导入指定插件的可信签名公钥。
+     * @param pluginId 插件ID
+     * @param keyId 签名密钥ID
+     * @param cryptoVersion 签名协议版本
+     * @param encoded Base64编码的签名公钥
+     */
+    public void registerTrustedKey(String pluginId, String keyId, int cryptoVersion, String encoded) {
+        manage(() -> {
+            requireInitialized();
+            var publicKey = keyCodec.decodePublicKey(encoded, cryptoVersion);
+            trustStorage.register(pluginId, keyId, cryptoVersion, publicKey);
+            return null;
+        });
     }
 }

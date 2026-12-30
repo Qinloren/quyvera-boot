@@ -6,7 +6,7 @@ import org.apache.ibatis.annotations.Mapper;
 
 /**
  * 插件表 Mapper接口
- * @author Administrator
+ * @author Qinloren
  * @date  2026-12-30 13:59:07
  */
 @Mapper

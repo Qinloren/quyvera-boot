@@ -7,6 +7,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 import java.nio.file.Path;
+import java.util.Arrays;
 
 /**
  * 启动器
@@ -16,11 +17,15 @@ import java.nio.file.Path;
 @SpringBootApplication
 @MapperScan(basePackages = "com.zeeyeh.quyvera.mapper")
 public class Application {
+
+    private static final String PLUGIN_DIRECTORY_PROPERTY = "quyvera.plugin.directory";
+    private static final String KEYSTORE_PASSWORD_ENV = "APP_PLUGIN_KEYSTORE_PASSWORD";
+    private static final String PLUGIN_API_VERSION = "1.0.0";
+
+    @SuppressWarnings("resource")
     public static void main(String[] args) {
-        Path pluginsDirectory = Path.of(
-                System.getProperty("quyvera.plugin.directory", "plugins")
-        );
-        PluginRuntime pluginRuntime = new PluginRuntime(pluginsDirectory, Application.class, "1.0.0");
+        Path pluginsDirectory = Path.of(System.getProperty(PLUGIN_DIRECTORY_PROPERTY, "plugins"));
+        PluginRuntime pluginRuntime = createPluginRuntime(pluginsDirectory);
         try {
             pluginRuntime.initialize();
             pluginRuntime.loadAll();
@@ -36,6 +41,24 @@ public class Application {
                 e.addSuppressed(cleanupFailure);
             }
             throw e;
+        }
+    }
+
+    /**
+     * 创建插件运行时。
+     * @param pluginsDirectory 插件存储目录
+     * @return 插件运行时
+     */
+    private static PluginRuntime createPluginRuntime(Path pluginsDirectory) {
+        String password = System.getenv(KEYSTORE_PASSWORD_ENV);
+        if (password == null || password.isBlank()) {
+            throw new IllegalStateException("缺少插件密钥库密码环境变量: " + KEYSTORE_PASSWORD_ENV);
+        }
+        char[] keystorePassword = password.toCharArray();
+        try {
+            return new PluginRuntime(pluginsDirectory, Application.class, PLUGIN_API_VERSION, keystorePassword);
+        } finally {
+            Arrays.fill(keystorePassword, '\0');
         }
     }
 }

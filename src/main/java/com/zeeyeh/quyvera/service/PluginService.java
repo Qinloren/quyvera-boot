@@ -5,6 +5,7 @@ import com.zeeyeh.quyvera.model.domain.PageResult;
 import com.zeeyeh.quyvera.model.domain.Plugin;
 import com.zeeyeh.quyvera.model.dto.plugins.PluginPageQueryDto;
 import com.zeeyeh.quyvera.model.vo.PluginVo;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * 插件表 Service服务接口
@@ -12,6 +13,32 @@ import com.zeeyeh.quyvera.model.vo.PluginVo;
 * @date 2026-12-30 13:59:07
 */
 public interface PluginService extends IService<Plugin> {
+
+    /**
+     * 安装插件
+     * @param operatorId 安装者Id
+     * @param file 插件分发包文件
+     * @return 已安装插件信息
+     */
+    PluginVo install(Long operatorId, MultipartFile file);
+
+    /**
+     * 导入插件解密密钥
+     * @param pluginId 插件Id
+     * @param keyId 密钥Id
+     * @param cryptoVersion 加密协议版本
+     * @param encoded Base64编码的解密密钥
+     */
+    void registerEncryptionKey(String pluginId, String keyId, int cryptoVersion, String encoded);
+
+    /**
+     * 导入插件可信签名公钥
+     * @param pluginId 插件Id
+     * @param keyId 密钥Id
+     * @param cryptoVersion 加密协议版本
+     * @param encoded Base64编码的签名密钥
+     */
+    void registerTrustedKey(String pluginId, String keyId, int cryptoVersion, String encoded);
 
     /**
      * 启用插件

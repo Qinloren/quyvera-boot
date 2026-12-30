@@ -91,6 +91,7 @@ public class UnifiedExceptionHandler {
     public ResponseEntity<Result<Void>> handleBadRequest(
             Exception e
     ) {
+        log.error("参数异常：{}", e.getMessage(), e);
         return response(
                 HttpStatus.BAD_REQUEST,
                 "请求参数不合法"

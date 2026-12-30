@@ -1,16 +1,18 @@
 package com.zeeyeh.quyvera.model.domain;
 
-import com.alibaba.fastjson2.JSONObject;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import com.baomidou.mybatisplus.extension.handlers.FastjsonTypeHandler;
+import com.zeeyeh.quyvera.handler.ListStringTypeHandler;
 import com.zeeyeh.quyvera.model.enums.PluginStatus;
 import lombok.Data;
+import org.apache.ibatis.type.JdbcType;
 
 import java.io.Serial;
 import java.io.Serializable;
 import java.time.OffsetDateTime;
+import java.util.List;
 
 /**
  * 插件表
@@ -49,8 +51,8 @@ public class Plugin implements Serializable {
     /**
      * 插件作者
      */
-    @TableField(value = "author", typeHandler = FastjsonTypeHandler.class)
-    private JSONObject author;
+    @TableField(value = "authors", jdbcType = JdbcType.ARRAY, typeHandler = ListStringTypeHandler.class)
+    private List<String> authors;
 
     /**
      * 插件版本号
@@ -91,7 +93,7 @@ public class Plugin implements Serializable {
     /**
      * 最新运行错误
      */
-    @TableField(value = "error_message")
+    @TableField(value = "error_message", updateStrategy = FieldStrategy.ALWAYS)
     private String errorMessage;
 
     /**

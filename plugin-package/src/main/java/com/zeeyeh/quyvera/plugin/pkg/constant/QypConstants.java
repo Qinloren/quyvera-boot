@@ -35,7 +35,7 @@ public final class QypConstants {
     /**
      * 插件内部描述文件名称
      */
-    public static final String PLUGIN_MANIFEST_FILE = "plugin.yml";
+    public static final String PLUGIN_MANIFEST_FILE = "META-INF/quyvera/plugin.yml";
 
     /**
      * 最大明文JAR文件大小。

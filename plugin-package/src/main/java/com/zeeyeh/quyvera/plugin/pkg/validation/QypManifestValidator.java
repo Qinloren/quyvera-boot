@@ -66,7 +66,7 @@ public final class QypManifestValidator {
         if (plugin.description() != null && plugin.description().length() > 8192) {
             throw invalid("插件描述过长");
         }
-        validateAuthors(plugin.author());
+        validateAuthors(plugin.authors());
     }
 
     /**

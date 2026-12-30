@@ -12,13 +12,13 @@ import java.util.Objects;
  * @param description 插件描述
  * @param apiVersion  插件 api 版本
  * @param mainClass   插件主类
- * @param author      插件作者列表
+ * @param authors      插件作者列表
  * @author Qinloren
  * @date 2026/12/29 12:09
  */
 public record PluginMeta(String id, String name, String version, String description, String apiVersion,
     String mainClass,
-    String[] author) {
+    String[] authors) {
     public PluginMeta {
         id = requireText(id, "插件ID");
         name = requireText(name, "插件名称");
@@ -28,15 +28,15 @@ public record PluginMeta(String id, String name, String version, String descript
 
         description = Objects.requireNonNullElse(description, "");
 
-        author = author == null ? new String[0] : author.clone();
+        authors = authors == null ? new String[0] : authors.clone();
     }
 
     /**
      * 获取插件作者列表.
      */
     @Override
-    public String[] author() {
-        return author.clone();
+    public String[] authors() {
+        return authors.clone();
     }
 
     @Override
@@ -46,12 +46,12 @@ public record PluginMeta(String id, String name, String version, String descript
         }
         return id.equals(meta.id) && name.equals(meta.name) && version.equals(meta.version)
             && description.equals(meta.description) && apiVersion.equals(meta.apiVersion)
-            && mainClass.equals(meta.mainClass) && Arrays.equals(author, meta.author);
+            && mainClass.equals(meta.mainClass) && Arrays.equals(authors, meta.authors);
     }
 
     @Override
     public int hashCode() {
-        return 31 * Objects.hash(id, name, version, description, apiVersion, mainClass) + Arrays.hashCode(author);
+        return 31 * Objects.hash(id, name, version, description, apiVersion, mainClass) + Arrays.hashCode(authors);
     }
 
     private static String requireText(String value, String field) {

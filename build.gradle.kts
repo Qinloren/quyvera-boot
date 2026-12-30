@@ -85,7 +85,34 @@ tasks.named<JavaExec>("bootRun") {
     dependsOn(weaverAgentJar)
 
     doFirst {
+        val envFile = rootProject.file(".env")
+        if (envFile.exists()) {
+            envFile.readLines(Charsets.UTF_8)
+                .map{ it.trim() }
+                .filter {
+                    it.isNotEmpty() && !it.startsWith("#") && it.contains("=")
+                }
+                .forEach { line ->
+                    val key = line.substringBefore("=").trim()
+                    val value = line.substringAfter("=")
+                        .trim()
+                        .removeSurrounding("\"")
+                        .removeSurrounding("'")
+                    if (key.isNotEmpty() && System.getenv(key) == null) {
+                        environment(key, value)
+                    }
+                }
+            logger.lifecycle("已加载 .env 环境变量")
+        } else {
+            logger.warn("未找到 .env 文件")
+        }
+
         val agentFile = weaverAgentJar.get().archiveFile.get().asFile
         jvmArgs("-javaagent:${agentFile.absolutePath}")
+        jvmArgs(
+            "-Dfile.encoding=UTF-8",
+            "-Dstdout.encoding=UTF-8",
+            "-Dstderr.encoding=UTF-8"
+        )
     }
 }

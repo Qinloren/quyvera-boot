@@ -77,6 +77,21 @@ public enum ErrorCode {
     REPORT_INVALID_HANDLE_STATUS(38007, "不支持的举报处理状态"),
     REPORT_ALREADY_HANDLED(38008, "该举报已经处理，不能重复审核"),
     REPORT_HANDLE_CONFLICT(38009, "该举报已经被其他管理员处理"),
+
+    PLUGIN_ILLEGAL_OPERATOR_ID(39001, "非法插件安装者Id"),
+    PLUGIN_ILLEGAL_PLUGIN_ID(39002, "非法插件Id"),
+    PLUGIN_ILLEGAL_KEY_ID(39003, "非法密钥Id"),
+    PLUGIN_ILLEGAL_KEY_DATA(39004, "非法密钥数据"),
+    PLUGIN_ILLEGAL_CRYPTO_VERSION(39005, "非法加密协议版本"),
+    PLUGIN_QYP_FILE_NOT_NULL(39006, "插件分发包不能为空"),
+    PLUGIN_TYPE_NOT_SUPPORT(39007, "不支持当前类型的插件分发包"),
+    PLUGIN_SIZE_EXCEEDS_LIMIT(39008, "插件分发包超出大小限制"),
+    PLUGIN_RECORD_SYNC_FAILED(39008, "插件业务信息同步失败"),
+    PLUGIN_SIZE_NULL(39009, "插件分发包为空"),
+    PLUGIN_UPLOAD_OR_READ_FAILED(39010, "插件分发包上传或读取失败"),
+    PLUGIN_NOT_INSTALLED(39011, "插件未安装"),
+    PLUGIN_UNLOAD_SYNC_FAILED(39012, "插件卸载状态同步失败"),
+    PLUGIN_NOT_EXIST(39013, "插件不存在"),
     ;
     private final Integer code;
     private final String key;

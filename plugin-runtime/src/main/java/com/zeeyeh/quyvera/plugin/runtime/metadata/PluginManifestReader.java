@@ -1,5 +1,6 @@
 package com.zeeyeh.quyvera.plugin.runtime.metadata;
 
+import com.zeeyeh.quyvera.plugin.pkg.constant.QypConstants;
 import com.zeeyeh.quyvera.plugin.sdk.api.PluginMeta;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
@@ -20,7 +21,7 @@ import java.util.jar.JarFile;
  * @date 2026/12/30 13:13
  */
 public final class PluginManifestReader {
-    public static final String MANIFEST_PATH = "META-INF/quyvera/plugin.yml";
+    public static final String MANIFEST_PATH = QypConstants.PLUGIN_MANIFEST_FILE;
     private static final int MAX_BYTES = 512 * 1024;
 
     public PluginManifest read(Path jarPath) throws IOException {
@@ -34,10 +35,24 @@ public final class PluginManifestReader {
                 throw new IllegalArgumentException("缺少 " + MANIFEST_PATH + ": " + jarPath);
             }
             try (InputStream in = jar.getInputStream(entry)) {
-                Map<String, Object> map = readYaml(in);
-                return parse(map);
+                return read(in);
             }
         }
+    }
+
+    /**
+     * 从输入流读取插件描述信息。
+     *
+     * @param input 插件描述文件输入流
+     * @return 插件描述信息
+     * @throws IOException 插件描述文件读取失败
+     */
+    public PluginManifest read(InputStream input) throws IOException {
+        if (input == null) {
+            throw new IllegalArgumentException("缺少插件描述文件：" + MANIFEST_PATH);
+        }
+        Map<String, Object> map = readYaml(input);
+        return parse(map);
     }
 
     private static PluginManifest parse(Map<String, Object> map) {
@@ -46,7 +61,7 @@ public final class PluginManifestReader {
         }
         var pluginMeta = new PluginMeta(text(map, "id"), text(map, "name"), text(map, "version"),
             optionalText(map, "description"), text(map, "api-version"), text(map, "main-class"),
-            readAuthors(map.get("author")));
+            readAuthors(map.get("authors")));
         List<String> providers = new ArrayList<>();
         for (Object value : sequence(map.get("patch-providers"))) {
             if (!(value instanceof String s) || s.isBlank()) {

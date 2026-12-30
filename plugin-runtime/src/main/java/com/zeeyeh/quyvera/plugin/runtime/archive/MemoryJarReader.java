@@ -134,6 +134,9 @@ public final class MemoryJarReader {
     private void validateJavaManifest(byte[] data) throws IOException {
         Manifest manifest = new Manifest(new ByteArrayInputStream(data));
         Attributes attributes = manifest.getMainAttributes();
+        if (attributes.getValue(Attributes.Name.CLASS_PATH) != null) {
+            throw new IOException("插件JAR不允许使用Manifest Class-Path，请将私有依赖打包进插件");
+        }
         if ("true".equalsIgnoreCase(attributes.getValue("Multi-Release"))) {
             throw new IOException("当前不支持Multi-Release JAR");
         }

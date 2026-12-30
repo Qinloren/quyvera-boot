@@ -40,7 +40,7 @@ public final class PluginMetadataUtil {
         manifest.put("description", meta.description());
         manifest.put("api-version", meta.apiVersion());
         manifest.put("main-class", meta.mainClass());
-        manifest.put("author", List.of(meta.author()));
+        manifest.put("authors", List.of(meta.authors()));
         manifest.put("patch-providers", List.copyOf(patchProviders));
         manifest.put("dependencies", createDependencies(dependencies));
         manifest.put("config", new LinkedHashMap<>(defaultConfig));
