@@ -6,7 +6,9 @@ import com.zeeyeh.quyvera.plugin.sdk.api.PluginMeta;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingConstants;
+import org.mapstruct.Named;
 
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -24,6 +26,7 @@ public interface PluginConvert {
      */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "pluginId", source = "id")
+    @Mapping(target = "authors", qualifiedByName = "stringArrayToListString")
     @Mapping(target = "status", ignore = true)
     @Mapping(target = "installed", ignore = true)
     @Mapping(target = "installerId", ignore = true)
@@ -45,4 +48,9 @@ public interface PluginConvert {
      * @return 插件响应对象列表
      */
     List<PluginVo> toVoList(List<Plugin> plugins);
+
+    @Named("stringArrayToListString")
+    default List<String> stringArrayToListString(String[] str) {
+        return str == null ? null : Arrays.asList(str);
+    }
 }

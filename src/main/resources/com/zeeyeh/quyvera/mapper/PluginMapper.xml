@@ -16,11 +16,12 @@
             <result property="installerId" column="installer_id" />
             <result property="createTime" column="create_time" />
             <result property="updateTime" column="update_time" />
+            <result column="authors" property="authors" jdbcType="ARRAY" typeHandler="com.zeeyeh.quyvera.handler.ListStringTypeHandler" />
     </resultMap>
 
     <sql id="Base_Column_List">
         id,plugin_id,name,version,api_version,main_class,
         status,installed,installer_id,create_time,update_time,
-        description,author,error_message
+        description,authors,error_message
     </sql>
 </mapper>

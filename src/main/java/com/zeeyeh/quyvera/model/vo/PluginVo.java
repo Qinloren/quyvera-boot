@@ -1,10 +1,10 @@
 package com.zeeyeh.quyvera.model.vo;
 
-import com.alibaba.fastjson2.JSONObject;
 import com.zeeyeh.quyvera.model.enums.PluginStatus;
 import lombok.Data;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 
 /**
  * 插件响应对象
@@ -37,7 +37,7 @@ public class PluginVo {
     /**
      * 插件作者
      */
-    private JSONObject author;
+    private List<String> authors;
 
     /**
      * 插件版本号
