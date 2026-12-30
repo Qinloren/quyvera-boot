@@ -9,14 +9,19 @@ java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(21)
     }
-
     withSourcesJar()
 }
 
-tasks.withType<JavaCompile>().configureEach {
-    options.encoding = "UTF-8"
+repositories {
+    mavenCentral()
 }
 
 dependencies {
     api(project(":plugin-sdk"))
+    implementation(project(":plugin-weaver"))
+    implementation("org.yaml:snakeyaml:2.4")
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.encoding = "UTF-8"
 }
