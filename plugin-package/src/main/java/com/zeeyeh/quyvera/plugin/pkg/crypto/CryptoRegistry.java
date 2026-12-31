@@ -46,9 +46,8 @@ public final class CryptoRegistry {
      */
     public EncryptionStrategy getEncryption(int version) {
         EncryptionStrategy strategy = encryptionStrategies.get(version);
-
         if (strategy == null) {
-            throw new QypPackageException(QypErrorCode.UNSUPPORTED_ALGORITHM, "不支持的插件加密协议版本：" + version);
+            throw new QypPackageException(QypErrorCode.UNSUPPORTED_ENCRYPTION_VERSION, "不支持的插件加密协议版本: " + version);
         }
         return strategy;
     }
@@ -59,7 +58,7 @@ public final class CryptoRegistry {
     public SignatureStrategy getSignature(int version) {
         SignatureStrategy strategy = signatureStrategies.get(version);
         if (strategy == null) {
-            throw new QypPackageException(QypErrorCode.UNSUPPORTED_ALGORITHM, "不支持的插件签名协议版本：" + version);
+            throw new QypPackageException(QypErrorCode.UNSUPPORTED_SIGNATURE_VERSION, "不支持的插件签名协议版本: " + version);
         }
         return strategy;
     }

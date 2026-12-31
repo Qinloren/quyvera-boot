@@ -1,5 +1,8 @@
 package com.zeeyeh.quyvera.plugin.weaver.registry;
 
+import com.zeeyeh.quyvera.plugin.weaver.exception.WeaverErrorCode;
+import com.zeeyeh.quyvera.plugin.weaver.exception.WeaverException;
+
 import java.util.*;
 
 /**
@@ -37,7 +40,7 @@ public final class TransformPlanRegistry {
         Map<String, List<RegisteredPatch>> index = new HashMap<>();
         for (RegisteredPatch rule : sorted) {
             if (!ids.add(rule.getId())) {
-                throw new IllegalArgumentException("重复Patch: " + rule.getId());
+                throw new WeaverException(WeaverErrorCode.DUPLICATE_PATCH, "重复Patch: " + rule.getId());
             }
             index.computeIfAbsent(rule.definition().targetMethod().className(), k -> new ArrayList<>()).add(rule);
         }

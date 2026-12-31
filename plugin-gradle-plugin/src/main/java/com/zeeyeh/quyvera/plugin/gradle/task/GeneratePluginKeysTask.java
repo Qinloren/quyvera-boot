@@ -1,9 +1,11 @@
 package com.zeeyeh.quyvera.plugin.gradle.task;
 
+import com.zeeyeh.quyvera.plugin.gradle.util.PluginGradleExceptionUtil;
 import com.zeeyeh.quyvera.plugin.gradle.util.PluginKeyFileUtil;
 import com.zeeyeh.quyvera.plugin.pkg.crypto.CryptoRegistry;
 import com.zeeyeh.quyvera.plugin.pkg.crypto.PluginKeyCodec;
 import com.zeeyeh.quyvera.plugin.pkg.crypto.PluginKeyGenerator;
+import com.zeeyeh.quyvera.plugin.pkg.exception.QypPackageException;
 import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
 import org.gradle.api.file.RegularFileProperty;
@@ -42,26 +44,32 @@ public abstract class GeneratePluginKeysTask extends DefaultTask {
     @Internal
     public abstract RegularFileProperty getSigningPublicKeyFile();
 
+
     @TaskAction
     public void generate() {
         Path encryptionFile = getEncryptionKeyFile().get().getAsFile().toPath();
         Path privateFile = getSigningPrivateKeyFile().get().getAsFile().toPath();
         Path publicFile = getSigningPublicKeyFile().get().getAsFile().toPath();
         validateTargets(List.of(encryptionFile, privateFile, publicFile));
-        CryptoRegistry registry = CryptoRegistry.createDefault();
-        PluginKeyGenerator generator = new PluginKeyGenerator(registry);
-        PluginKeyCodec codec = new PluginKeyCodec(registry);
-        SecretKey encryptionKey = generator.generateEncryptionKey(getEncryptionVersion().get());
-        KeyPair signingKeyPair = generator.generateSigningKeyPair(getSignatureVersion().get());
-        PluginKeyFileUtil.writeKey(encryptionFile, encryptionKey, codec);
-        PluginKeyFileUtil.writeKey(privateFile, signingKeyPair.getPrivate(), codec);
-        PluginKeyFileUtil.writeKey(publicFile, signingKeyPair.getPublic(), codec);
-        getLogger().lifecycle("Quyvera插件密钥生成完成");
-        getLogger().lifecycle("加密密钥文件：{}", encryptionFile);
-        getLogger().lifecycle("签名私钥文件：{}", privateFile);
-        getLogger().lifecycle("签名公钥文件：{}", publicFile);
-        getLogger().warn("请妥善保管加密密钥和签名私钥，不要提交到公开仓库");
+        try {
+            CryptoRegistry registry = CryptoRegistry.createDefault();
+            PluginKeyGenerator generator = new PluginKeyGenerator(registry);
+            PluginKeyCodec codec = new PluginKeyCodec(registry);
+            SecretKey encryptionKey = generator.generateEncryptionKey(getEncryptionVersion().get());
+            KeyPair signingKeyPair = generator.generateSigningKeyPair(getSignatureVersion().get());
+            PluginKeyFileUtil.writeKey(encryptionFile, encryptionKey, codec);
+            PluginKeyFileUtil.writeKey(privateFile, signingKeyPair.getPrivate(), codec);
+            PluginKeyFileUtil.writeKey(publicFile, signingKeyPair.getPublic(), codec);
+            getLogger().lifecycle("Quyvera插件密钥生成完成");
+            getLogger().lifecycle("加密密钥文件：{}", encryptionFile);
+            getLogger().lifecycle("签名私钥文件：{}", privateFile);
+            getLogger().lifecycle("签名公钥文件：{}", publicFile);
+            getLogger().warn("请妥善保管加密密钥和签名私钥，不要提交到公开仓库");
+        } catch (QypPackageException e) {
+            throw PluginGradleExceptionUtil.convert("插件密钥生成失败", e);
+        }
     }
+
 
     private void validateTargets(List<Path> files) {
         List<Path> normalized = files.stream().map(path -> path.toAbsolutePath().normalize()).toList();

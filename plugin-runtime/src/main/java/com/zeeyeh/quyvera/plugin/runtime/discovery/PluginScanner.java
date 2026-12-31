@@ -1,5 +1,7 @@
 package com.zeeyeh.quyvera.plugin.runtime.discovery;
 
+import com.zeeyeh.quyvera.plugin.runtime.exception.PluginRuntimeErrorCode;
+import com.zeeyeh.quyvera.plugin.runtime.exception.PluginRuntimeException;
 import com.zeeyeh.quyvera.plugin.runtime.loader.PluginLoader;
 import com.zeeyeh.quyvera.plugin.runtime.metadata.PluginManifest;
 import com.zeeyeh.quyvera.plugin.runtime.storage.PluginPackageStorage;
@@ -7,6 +9,8 @@ import com.zeeyeh.quyvera.plugin.runtime.storage.PluginStorageEntry;
 import com.zeeyeh.quyvera.plugin.runtime.storage.PluginStorageRegistry;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,11 +41,7 @@ public final class PluginScanner {
 
     private final PluginLoader loader;
 
-    public PluginScanner(
-            PluginStorageRegistry storageRegistry,
-            PluginPackageStorage packageStorage,
-            PluginLoader loader
-    ) {
+    public PluginScanner(PluginStorageRegistry storageRegistry, PluginPackageStorage packageStorage, PluginLoader loader) {
         this.storageRegistry = Objects.requireNonNull(storageRegistry);
         this.packageStorage = Objects.requireNonNull(packageStorage);
         this.loader = Objects.requireNonNull(loader);
@@ -55,46 +55,36 @@ public final class PluginScanner {
      */
     public List<Candidate> scan() throws IOException {
         List<Candidate> result = new ArrayList<>();
-
         for (PluginStorageEntry entry : storageRegistry.list()) {
             result.add(readCandidate(entry));
         }
-
         return List.copyOf(result);
     }
 
-    private Candidate readCandidate(
-            PluginStorageEntry entry
-    ) throws IOException {
+    private Candidate readCandidate(PluginStorageEntry entry) throws IOException {
         Path packagePath = packageStorage.resolve(entry);
-
-        if (!packageStorage.exists(entry)) {
-            throw new IOException(
-                    "已安装插件的QYP文件不存在: " + entry.pluginId()
-            );
+        if (Files.notExists(packagePath, LinkOption.NOFOLLOW_LINKS)) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_PACKAGE_NOT_FOUND, "已安装插件的QYP文件不存在: " + entry.pluginId());
         }
-
-        PluginManifest manifest = loader.readManifest(packagePath);
-
+        if (!packageStorage.exists(entry)) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_PACKAGE_FILE_INVALID, "插件QYP分发包不是普通文件: " + entry.pluginId());
+        }
+        PluginManifest manifest;
+        try {
+            manifest = loader.readManifest(packagePath);
+        } catch (IOException e) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_MANIFEST_READ_FAILED, e);
+        }
         validateEntry(entry, manifest);
-
         return new Candidate(packagePath, manifest);
     }
 
-    private void validateEntry(
-            PluginStorageEntry entry,
-            PluginManifest manifest
-    ) throws IOException {
+    private void validateEntry(PluginStorageEntry entry, PluginManifest manifest) {
         if (!entry.pluginId().equals(manifest.pluginMeta().id())) {
-            throw new IOException(
-                    "插件安装记录与QYP的ID不一致: " + entry.pluginId()
-            );
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.STORAGE_PLUGIN_ID_MISMATCH, "记录ID: " + entry.pluginId() + "，实际ID: " + manifest.pluginMeta().id());
         }
-
         if (!entry.version().equals(manifest.pluginMeta().version())) {
-            throw new IOException(
-                    "插件安装记录与QYP的版本不一致: " + entry.pluginId()
-            );
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.STORAGE_PLUGIN_VERSION_MISMATCH, "记录版本: " + entry.version() + "，实际版本: " + manifest.pluginMeta().version());
         }
     }
 }

@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFileAttributeView;
@@ -77,21 +78,31 @@ public final class PluginKeyFileUtil {
     }
 
     private static String readKey(Path file) {
-        if (!Files.isRegularFile(file)) {
-            throw new GradleException("插件密钥文件不存在：" + file);
+        if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) {
+            throw new GradleException("插件密钥文件不存在: " + file);
+        }
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+            throw new GradleException("插件密钥文件不是普通文件: " + file);
         }
         try (InputStream input = Files.newInputStream(file)) {
             byte[] data = input.readNBytes(MAX_KEY_FILE_SIZE + 1);
             try {
-                if (data.length == 0 || data.length > MAX_KEY_FILE_SIZE) {
-                    throw new GradleException("插件密钥文件大小不合法：" + file);
+                if (data.length == 0) {
+                    throw new GradleException("插件密钥文件为空: " + file);
                 }
-                return new String(data, StandardCharsets.UTF_8).strip();
+                if (data.length > MAX_KEY_FILE_SIZE) {
+                    throw new GradleException("插件密钥文件超过大小限制: " + file);
+                }
+                String value = new String(data, StandardCharsets.UTF_8).strip();
+                if (value.isEmpty()) {
+                    throw new GradleException("插件密钥文件内容为空: " + file);
+                }
+                return value;
             } finally {
                 Arrays.fill(data, (byte) 0);
             }
         } catch (IOException e) {
-            throw new GradleException("读取插件密钥文件失败：" + file, e);
+            throw new GradleException("读取插件密钥文件失败: " + file, e);
         }
     }
 }

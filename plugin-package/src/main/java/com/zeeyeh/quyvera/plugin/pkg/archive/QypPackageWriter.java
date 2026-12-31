@@ -15,6 +15,7 @@ import com.zeeyeh.quyvera.plugin.pkg.validation.QypManifestValidator;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -67,7 +68,7 @@ public final class QypPackageWriter {
         cryptoRegistry.getSignature(request.signatureVersion());
         request.resources().forEach((name, data) -> {
             if (!QypEntryValidator.isResource(name)) {
-                throw new QypPackageException(QypErrorCode.INVALID_ENTRY, "不支持的插件资源：" + name);
+                throw new QypPackageException(QypErrorCode.ENTRY_UNSUPPORTED, "不支持的插件资源: " + name);
             }
             QypEntryValidator.validateSize(name, data.length);
         });
@@ -106,19 +107,26 @@ public final class QypPackageWriter {
     }
 
     private byte[] readJar(Path file) {
-        if (!Files.isRegularFile(file)) {
-            throw new QypPackageException(QypErrorCode.INVALID_PACKAGE, "插件JAR文件不存在");
+        Objects.requireNonNull(file, "插件JAR路径不能为空");
+        if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) {
+            throw new QypPackageException(QypErrorCode.JAR_FILE_NOT_FOUND);
+        }
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+            throw new QypPackageException(QypErrorCode.JAR_FILE_INVALID);
         }
         try (InputStream input = Files.newInputStream(file)) {
             int maximumSize = Math.toIntExact(QypConstants.MAX_JAR_SIZE);
             byte[] data = input.readNBytes(maximumSize + 1);
-            if (data.length == 0 || data.length > maximumSize) {
+            if (data.length == 0) {
+                throw new QypPackageException(QypErrorCode.JAR_FILE_EMPTY);
+            }
+            if (data.length > maximumSize) {
                 Arrays.fill(data, (byte) 0);
-                throw new QypPackageException(QypErrorCode.PACKAGE_TOO_LARGE, "插件JAR为空或超过大小限制");
+                throw new QypPackageException(QypErrorCode.JAR_FILE_SIZE_EXCEEDED);
             }
             return data;
         } catch (IOException e) {
-            throw new QypPackageException(QypErrorCode.IO_ERROR, "读取原始插件JAR失败", e);
+            throw new QypPackageException(QypErrorCode.JAR_FILE_READ_FAILED, e);
         }
     }
 }

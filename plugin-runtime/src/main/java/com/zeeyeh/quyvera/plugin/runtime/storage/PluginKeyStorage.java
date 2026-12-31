@@ -2,12 +2,13 @@ package com.zeeyeh.quyvera.plugin.runtime.storage;
 
 import com.zeeyeh.quyvera.plugin.pkg.crypto.PluginKeyProvider;
 import com.zeeyeh.quyvera.plugin.runtime.constant.PluginStorageConstants;
+import com.zeeyeh.quyvera.plugin.runtime.exception.PluginRuntimeErrorCode;
+import com.zeeyeh.quyvera.plugin.runtime.exception.PluginRuntimeException;
 import com.zeeyeh.quyvera.plugin.runtime.util.StorageFileUtil;
 
 import javax.crypto.SecretKey;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -51,7 +52,7 @@ public final class PluginKeyStorage implements PluginKeyProvider, AutoCloseable 
         KeyStore keyStore = load();
         try {
             if (keyStore.containsAlias(alias)) {
-                throw new IllegalStateException("插件解密密钥已经存在");
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.ENCRYPTION_KEY_ALREADY_EXISTS);
             }
             keyStore.setKeyEntry(alias, key, password, null);
             save(keyStore);
@@ -102,13 +103,13 @@ public final class PluginKeyStorage implements PluginKeyProvider, AutoCloseable 
                 return null;
             }
             if (!(key instanceof SecretKey secretKey)) {
-                throw new IllegalStateException("存储的插件密钥类型不正确");
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.ENCRYPTION_KEY_TYPE_MISMATCH);
             }
             return secretKey;
         } catch (IOException e) {
-            throw new UncheckedIOException("读取插件解密密钥失败", e);
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.ENCRYPTION_KEY_READ_FAILED, e);
         } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("解析插件解密密钥失败", e);
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.ENCRYPTION_KEY_RECOVERY_FAILED, e);
         }
     }
 

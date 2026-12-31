@@ -1,10 +1,13 @@
 package com.zeeyeh.quyvera.plugin.runtime.metadata;
 
 import com.zeeyeh.quyvera.plugin.pkg.constant.QypConstants;
+import com.zeeyeh.quyvera.plugin.runtime.exception.PluginRuntimeErrorCode;
+import com.zeeyeh.quyvera.plugin.runtime.exception.PluginRuntimeException;
 import com.zeeyeh.quyvera.plugin.sdk.api.PluginMeta;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
+import org.yaml.snakeyaml.error.YAMLException;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -28,14 +31,14 @@ public final class PluginManifestReader {
         try (JarFile jar = new JarFile(jarPath.toFile())) {
             var jvmManifest = jar.getManifest();
             if (jvmManifest != null && jvmManifest.getMainAttributes().getValue("Class-Path") != null) {
-                throw new IllegalArgumentException("插件JAR不允许使用Manifest Class-Path，请将私有依赖打包进插件");
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.JAR_CLASS_PATH_UNSUPPORTED);
             }
             var entry = jar.getJarEntry(MANIFEST_PATH);
             if (entry == null || entry.isDirectory()) {
-                throw new IllegalArgumentException("缺少 " + MANIFEST_PATH + ": " + jarPath);
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_MANIFEST_MISSING);
             }
-            try (InputStream in = jar.getInputStream(entry)) {
-                return read(in);
+            try (InputStream input = jar.getInputStream(entry)) {
+                return read(input);
             }
         }
     }
@@ -49,15 +52,21 @@ public final class PluginManifestReader {
      */
     public PluginManifest read(InputStream input) throws IOException {
         if (input == null) {
-            throw new IllegalArgumentException("缺少插件描述文件：" + MANIFEST_PATH);
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_MANIFEST_MISSING);
         }
-        Map<String, Object> map = readYaml(input);
-        return parse(map);
+        try {
+            Map<String, Object> map = readYaml(input);
+            return parse(map);
+        } catch (YAMLException e) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_MANIFEST_YAML_INVALID, e);
+        } catch (IllegalArgumentException e) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.INVALID_PLUGIN_MANIFEST, e);
+        }
     }
 
     private static PluginManifest parse(Map<String, Object> map) {
         if (!Integer.valueOf(1).equals(map.get("schema-version"))) {
-            throw new IllegalArgumentException("只支持 schema-version: 1");
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_MANIFEST_SCHEMA_UNSUPPORTED);
         }
         var pluginMeta = new PluginMeta(text(map, "id"), text(map, "name"), text(map, "version"),
             optionalText(map, "description"), text(map, "api-version"), text(map, "main-class"),
@@ -65,7 +74,7 @@ public final class PluginManifestReader {
         List<String> providers = new ArrayList<>();
         for (Object value : sequence(map.get("patch-providers"))) {
             if (!(value instanceof String s) || s.isBlank()) {
-                throw new IllegalArgumentException("非法patch-providers");
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.INVALID_PATCH_PROVIDER_DECLARATION);
             }
             providers.add(s.trim());
         }
@@ -75,21 +84,25 @@ public final class PluginManifestReader {
             String id = text(dep, "id");
             String version = text(dep, "version");
             if (deps.putIfAbsent(id, version) != null) {
-                throw new IllegalArgumentException("重复插件依赖: " + id);
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.DUPLICATE_PLUGIN_DEPENDENCY, "重复插件依赖: " + id);
             }
         }
         return new PluginManifest(pluginMeta, providers, deps, mapping(map.getOrDefault("config", Map.of())));
     }
 
     public Map<String, Object> readConfig(Path file) throws IOException {
-        if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+        if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) {
             return Map.of();
         }
         if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-            throw new IOException("配置不是普通文件: " + file);
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_CONFIG_FILE_INVALID);
         }
-        try (InputStream in = Files.newInputStream(file)) {
-            return readYaml(in);
+        try (InputStream input = Files.newInputStream(file)) {
+            return readYaml(input);
+        } catch (YAMLException e) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_CONFIG_YAML_INVALID, e);
+        } catch (IllegalArgumentException e) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.INVALID_PLUGIN_CONFIG, e);
         }
     }
 

@@ -31,7 +31,7 @@ public class Ed25519SignatureStrategy implements SignatureStrategy {
             KeyPairGenerator generator = KeyPairGenerator.getInstance(ALGORITHM);
             return generator.generateKeyPair();
         } catch (GeneralSecurityException e) {
-            throw new QypPackageException(QypErrorCode.INVALID_KEY, "生成密钥对失败", e);
+            throw new QypPackageException(QypErrorCode.SIGNING_KEY_PAIR_GENERATION_FAILED, e);
         }
     }
 
@@ -63,7 +63,7 @@ public class Ed25519SignatureStrategy implements SignatureStrategy {
             verifier.update(data);
             return verifier.verify(signature);
         } catch (GeneralSecurityException e) {
-            throw new QypPackageException(QypErrorCode.INVALID_SIGNATURE, "插件签名验证失败", e);
+            throw new QypPackageException(QypErrorCode.SIGNATURE_VERIFICATION_FAILED, e);
         }
     }
 
@@ -74,7 +74,7 @@ public class Ed25519SignatureStrategy implements SignatureStrategy {
             KeyFactory factory = KeyFactory.getInstance(ALGORITHM);
             return factory.generatePrivate(new PKCS8EncodedKeySpec(encoded));
         } catch (GeneralSecurityException e) {
-            throw new QypPackageException(QypErrorCode.INVALID_KEY, "私钥数据解析失败", e);
+            throw new QypPackageException(QypErrorCode.SIGNING_PRIVATE_KEY_INVALID, e);
         }
     }
 
@@ -85,17 +85,16 @@ public class Ed25519SignatureStrategy implements SignatureStrategy {
             KeyFactory factory = KeyFactory.getInstance(ALGORITHM);
             return factory.generatePublic(new X509EncodedKeySpec(encoded));
         } catch (GeneralSecurityException e) {
-            throw new QypPackageException(QypErrorCode.INVALID_KEY, "公钥数据解析失败", e);
+            throw new QypPackageException(QypErrorCode.SIGNING_PUBLIC_KEY_INVALID, e);
         }
     }
 
     private void validateKey(Key key) {
-        if (!(key instanceof EdECKey edKey)
-                || !ALGORITHM.equalsIgnoreCase(edKey.getParams().getName())) {
-
-            throw new QypPackageException(
-                    QypErrorCode.INVALID_KEY, "无效的插件签名密钥"
-            );
+        if (key == null) {
+            throw new QypPackageException(QypErrorCode.INVALID_KEY);
+        }
+        if (!(key instanceof EdECKey edKey) || !ALGORITHM.equalsIgnoreCase(edKey.getParams().getName())) {
+            throw new QypPackageException(QypErrorCode.SIGNING_KEY_ALGORITHM_INVALID);
         }
     }
 }

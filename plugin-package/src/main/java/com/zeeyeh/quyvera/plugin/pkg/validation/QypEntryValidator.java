@@ -34,10 +34,10 @@ public final class QypEntryValidator {
      */
     public static void validateName(String name) {
         if (name == null || name.isBlank() || name.length() > QypConstants.MAX_ENTRY_NAME_LENGTH) {
-            throw new QypPackageException(QypErrorCode.INVALID_ENTRY, "归档条目名称不合法");
+            throw new QypPackageException(QypErrorCode.ENTRY_NAME_INVALID);
         }
         if (!REQUIRED_ENTRIES.contains(name) && !RESOURCE_ENTRIES.contains(name)) {
-            throw new QypPackageException(QypErrorCode.INVALID_ENTRY, "不支持的归档条目：" + name);
+            throw new QypPackageException(QypErrorCode.ENTRY_UNSUPPORTED, "不支持的归档条目: " + name);
         }
     }
 
@@ -79,11 +79,14 @@ public final class QypEntryValidator {
      */
     public static void validateSize(String name, long size) {
         long maximumSize = getMaximumSize(name);
-        if (size < 0 || size > maximumSize) {
-            throw new QypPackageException(QypErrorCode.PACKAGE_TOO_LARGE, "归档条目大小超出限制：" + name);
+        if (size < 0) {
+            throw new QypPackageException(QypErrorCode.ENTRY_SIZE_INVALID, "归档条目大小不合法: " + name);
+        }
+        if (size > maximumSize) {
+            throw new QypPackageException(QypErrorCode.ENTRY_SIZE_EXCEEDED, "归档条目大小超过限制: " + name);
         }
         if (size == 0 && REQUIRED_ENTRIES.contains(name)) {
-            throw new QypPackageException(QypErrorCode.INVALID_ENTRY, "必要归档条目不能为空：" + name);
+            throw new QypPackageException(QypErrorCode.ENTRY_EMPTY, "必要归档条目不能为空: " + name);
         }
     }
 }

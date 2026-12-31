@@ -1,5 +1,7 @@
 package com.zeeyeh.quyvera.plugin.weaver.instrumentation;
 
+import com.zeeyeh.quyvera.plugin.weaver.exception.WeaverErrorCode;
+import com.zeeyeh.quyvera.plugin.weaver.exception.WeaverException;
 import com.zeeyeh.quyvera.plugin.weaver.registry.RegisteredPatch;
 import com.zeeyeh.quyvera.plugin.weaver.registry.TransformPlanRegistry;
 import com.zeeyeh.quyvera.plugin.weaver.transformer.QuyveraClassTransformer;
@@ -7,6 +9,7 @@ import com.zeeyeh.quyvera.plugin.weaver.transformer.QuyveraClassTransformer;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.instrument.Instrumentation;
+import java.lang.instrument.UnmodifiableClassException;
 import java.net.URL;
 import java.util.*;
 
@@ -41,25 +44,34 @@ public final class TransformerInstaller {
             return;
         }
         if (!instrumentation.isRetransformClassesSupported()) {
-            throw new IllegalStateException("JVM不支持重新转换");
+            throw new WeaverException(WeaverErrorCode.RETRANSFORM_UNSUPPORTED);
         }
         var candidate = new QuyveraClassTransformer(registry, hostClassLoader, hostLocation);
-        instrumentation.addTransformer(candidate, true);
+        try {
+            instrumentation.addTransformer(candidate, true);
+        } catch (RuntimeException | LinkageError e) {
+            throw new WeaverException(WeaverErrorCode.TRANSFORMER_INSTALL_FAILED, e);
+        }
         transformer = candidate;
     }
 
     private void requireReady() {
         if (broken) {
-            throw new IllegalStateException("Weaver回滚失败，请重启宿主");
+            throw new WeaverException(WeaverErrorCode.WEAVER_BROKEN);
         }
         if (transformer == null) {
-            throw new IllegalStateException("Transformer尚未安装");
+            throw new WeaverException(WeaverErrorCode.TRANSFORMER_NOT_INSTALLED);
         }
     }
 
+
     /**
-     * 用完整候选集合替换有效规则。主动定义尚未加载的目标类但不执行其静态初始化，.
-     * 再对所有受影响目标类进行一次批量重转换。此操作不是应用请求级原子事务。
+     * 用完整候选集合替换有效规则。
+     * 主动定义尚未加载的目标类但不执行其静态初始化，
+     * 再对所有受影响目标类进行一次批量重转换。
+     * 此操作不是应用请求级原子事务。
+     *
+     * @param patches 候选转换规则
      */
     public synchronized void replacePatches(Collection<RegisteredPatch> patches) {
         requireReady();
@@ -70,17 +82,8 @@ public final class TransformerInstaller {
         }
         Set<String> affected = new TreeSet<>(old.byClass().keySet());
         affected.addAll(candidate.byClass().keySet());
-        // 发布之前先对JAR/class资源执行纯转换，及时发现目标/指令不存在。
-        for (String name : candidate.byClass().keySet()) {
-            try (InputStream in = hostClassLoader.getResourceAsStream(name.replace('.', '/') + ".class")) {
-                if (in == null) {
-                    throw new IllegalArgumentException("找不到目标类资源: " + name);
-                }
-                transformer.weave(name, in.readAllBytes(), candidate.forClass(name));
-            } catch (IOException e) {
-                throw new IllegalStateException("读取宿主类失败: " + name, e);
-            }
-        }
+        // 在发布新规则之前执行资源级预检。
+        validateCandidate(candidate);
         registry.publish(candidate);
         try {
             apply(affected, candidate.generation());
@@ -88,13 +91,48 @@ public final class TransformerInstaller {
             try {
                 var restored = TransformPlanRegistry.create(candidate.generation() + 1, old.all());
                 registry.publish(restored);
-                // 只恢复已定义的类；失败的首次类定义可能无法重新加载。
+                // 只恢复已定义的类；
+                // 失败的首次类定义可能无法重新加载。
                 restoreLoaded(affected, restored.generation());
             } catch (Exception | LinkageError rollback) {
                 broken = true;
-                failure.addSuppressed(rollback);
+                if (failure != rollback) {
+                    failure.addSuppressed(rollback);
+                }
             }
-            throw new IllegalStateException(broken ? "转换及回滚失败，请重启宿主" : "转换失败，已恢复旧规则与已加载目标类", failure);
+            if (broken) {
+                throw new WeaverException(WeaverErrorCode.ROLLBACK_FAILED, failure);
+            }
+            if (failure instanceof WeaverException exception) {
+                throw exception;
+            }
+            throw new WeaverException(WeaverErrorCode.TRANSFORM_FAILED, "转换失败，已恢复旧规则与已加载目标类", failure);
+        }
+    }
+
+    /**
+     * 对候选转换规则执行资源级预检。
+     *
+     * @param candidate 候选规则快照
+     */
+    private void validateCandidate(TransformPlanRegistry.Snapshot candidate) {
+        for (String name : candidate.byClass().keySet()) {
+            if (!QuyveraClassTransformer.isAllowed(name)) {
+                throw new WeaverException(WeaverErrorCode.TARGET_CLASS_FORBIDDEN, "禁止转换: " + name);
+            }
+            String resourceName = name.replace('.', '/') + ".class";
+            try (InputStream in = hostClassLoader.getResourceAsStream(resourceName)) {
+                if (in == null) {
+                    throw new WeaverException(WeaverErrorCode.TARGET_CLASS_NOT_FOUND, "找不到目标类资源: " + name);
+                }
+                transformer.weave(name, in.readAllBytes(), candidate.forClass(name));
+            } catch (IOException e) {
+                throw new WeaverException(WeaverErrorCode.CLASS_READ_FAILED, "读取宿主类失败: " + name, e);
+            } catch (WeaverException e) {
+                throw e;
+            } catch (RuntimeException | LinkageError e) {
+                throw new WeaverException(WeaverErrorCode.TRANSFORM_FAILED, "目标类预检失败: " + name, e);
+            }
         }
     }
 
@@ -102,11 +140,18 @@ public final class TransformerInstaller {
         List<Class<?>> classes = new ArrayList<>();
         for (String name : names) {
             if (!QuyveraClassTransformer.isAllowed(name)) {
-                throw new IllegalArgumentException("禁止转换: " + name);
+                throw new WeaverException(WeaverErrorCode.TARGET_CLASS_FORBIDDEN, "禁止转换: " + name);
             }
-            Class<?> type = Class.forName(name, false, hostClassLoader);
+            Class<?> type;
+            try {
+                type = Class.forName(name, false, hostClassLoader);
+            } catch (ClassNotFoundException e) {
+                throw new WeaverException(WeaverErrorCode.TARGET_CLASS_NOT_FOUND, "找不到目标类: " + name, e);
+            } catch (LinkageError e) {
+                throw new WeaverException(WeaverErrorCode.TARGET_CLASS_LINKAGE_FAILED, "目标类链接失败: " + name, e);
+            }
             if (!transformer.owns(type.getClassLoader(), type.getProtectionDomain())) {
-                throw new IllegalArgumentException("目标不属于宿主: " + name);
+                throw new WeaverException(WeaverErrorCode.TARGET_CLASS_NOT_OWNED, "目标类不属于宿主: " + name);
             }
             classes.add(type);
         }
@@ -123,45 +168,87 @@ public final class TransformerInstaller {
         retransform(classes, generation);
     }
 
+
     private void retransform(List<Class<?>> classes, long generation) throws Exception {
         if (classes.isEmpty()) {
             return;
         }
         for (Class<?> type : classes) {
             if (!instrumentation.isModifiableClass(type)) {
-                throw new IllegalStateException("不可修改类: " + type.getName());
+                throw new WeaverException(WeaverErrorCode.TARGET_CLASS_UNMODIFIABLE, "不可修改类: " + type.getName());
             }
             transformer.clearOutcome(type.getName());
         }
-        instrumentation.retransformClasses(classes.toArray(Class<?>[]::new));
-        for (Class<?> type : classes) {
-            var result = transformer.outcome(type.getName());
-            if (result == null || result.generation() != generation || !result.success()) {
-                throw new IllegalStateException("转换未确认: " + type.getName() + "; " + result);
+        try {
+            instrumentation.retransformClasses(classes.toArray(Class<?>[]::new));
+        } catch (UnmodifiableClassException e) {
+            throw new WeaverException(WeaverErrorCode.TARGET_CLASS_UNMODIFIABLE, e);
+        } catch (ClassFormatError e) {
+            throw new WeaverException(WeaverErrorCode.TARGET_CLASS_FORMAT_INVALID, e);
+        } catch (VerifyError e) {
+            throw new WeaverException(WeaverErrorCode.TARGET_CLASS_VERIFICATION_FAILED, e);
+        } catch (LinkageError e) {
+            throw new WeaverException(WeaverErrorCode.TARGET_CLASS_LINKAGE_FAILED, e);
+        } catch (RuntimeException e) {
+            throw new WeaverException(WeaverErrorCode.RETRANSFORM_FAILED, e);
+        }
+        try {
+            for (Class<?> type : classes) {
+                validateOutcome(type, generation);
             }
+        } finally {
+            for (Class<?> type : classes) {
+                transformer.clearOutcome(type.getName());
+            }
+        }
+    }
+
+    /**
+     * 校验JVM转换回调结果。
+     *
+     * @param type 目标类
+     * @param generation 预期转换规则版本
+     */
+    private void validateOutcome(Class<?> type, long generation) {
+        String name = type.getName();
+        var result = transformer.outcome(name);
+        if (result == null) {
+            throw new WeaverException(WeaverErrorCode.TRANSFORM_NOT_CONFIRMED, "未收到目标类转换结果: " + name);
+        }
+        if (result.generation() != generation) {
+            throw new WeaverException(WeaverErrorCode.TRANSFORM_NOT_CONFIRMED, "目标类转换规则版本不一致: " + name + "，预期版本: " + generation + "，实际版本: " + result.generation());
+        }
+        if (!result.success()) {
+            throw result.failure();
         }
     }
 
     public synchronized void retransformClass(String className) {
         requireReady();
         if (!QuyveraClassTransformer.isAllowed(className)) {
-            throw new IllegalArgumentException("禁止转换: " + className);
+            throw new WeaverException(WeaverErrorCode.TARGET_CLASS_FORBIDDEN, "禁止转换: " + className);
         }
         try {
             restoreLoaded(Set.of(className), registry.snapshot().generation());
+        } catch (WeaverException e) {
+            throw e;
         } catch (Exception | LinkageError e) {
-            throw new IllegalStateException("重新转换失败: " + className, e);
+            throw new WeaverException(WeaverErrorCode.RETRANSFORM_FAILED, "重新转换失败: " + className, e);
         }
     }
 
     public synchronized boolean uninstall() {
-        if (transformer == null) {
-            return false;
+        if (transformer == null) {return false;
         }
         if (!registry.snapshot().all().isEmpty()) {
             throw new IllegalStateException("先清空转换规则再卸载Transformer");
         }
-        boolean removed = instrumentation.removeTransformer(transformer);
+        boolean removed;
+        try {
+            removed = instrumentation.removeTransformer(transformer);
+        } catch (RuntimeException | LinkageError e) {
+            throw new WeaverException(WeaverErrorCode.TRANSFORMER_UNINSTALL_FAILED, e);
+        }
         if (removed) {
             transformer = null;
         }

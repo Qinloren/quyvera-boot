@@ -4,8 +4,9 @@ import com.alibaba.fastjson2.JSONObject;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import com.baomidou.mybatisplus.extension.handlers.FastjsonTypeHandler;
+import com.zeeyeh.quyvera.handler.Fastjson2JsonbTypeHandler;
 import lombok.Data;
+import org.apache.ibatis.type.JdbcType;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -54,8 +55,7 @@ public class PostType implements Serializable {
     /**
      * 类型扩展配置
      */
-//    @TableField(value = "config", typeHandler = Fastjson2JsonbTypeHandler.class)
-    @TableField(value = "config", typeHandler = FastjsonTypeHandler.class)
+    @TableField(value = "config", jdbcType = JdbcType.OTHER, typeHandler = Fastjson2JsonbTypeHandler.class)
     private JSONObject config;
 
     /**

@@ -24,45 +24,51 @@ public interface PluginService extends IService<Plugin> {
 
     /**
      * 导入插件解密密钥
+     * @param operatorId 操作者Id
      * @param pluginId 插件Id
      * @param keyId 密钥Id
      * @param cryptoVersion 加密协议版本
      * @param encoded Base64编码的解密密钥
      */
-    void registerEncryptionKey(String pluginId, String keyId, int cryptoVersion, String encoded);
+    void registerEncryptionKey(Long operatorId, String pluginId, String keyId, int cryptoVersion, String encoded);
 
     /**
      * 导入插件可信签名公钥
+     * @param operatorId 操作者Id
      * @param pluginId 插件Id
      * @param keyId 密钥Id
      * @param cryptoVersion 加密协议版本
      * @param encoded Base64编码的签名密钥
      */
-    void registerTrustedKey(String pluginId, String keyId, int cryptoVersion, String encoded);
+    void registerTrustedKey(Long operatorId, String pluginId, String keyId, int cryptoVersion, String encoded);
 
     /**
      * 启用插件
+     * @param operatorId 操作者Id
      * @param pluginId 插件Id
      */
-    void enable(String pluginId);
+    void enable(Long operatorId, String pluginId);
 
     /**
      * 禁用插件
+     * @param operatorId 操作者Id
      * @param pluginId 插件Id
      */
-    void disable(String pluginId);
+    void disable(Long operatorId, String pluginId);
 
     /**
      * 重新加载插件
+     * @param operatorId 操作者Id
      * @param pluginId 插件Id
      */
-    void reload(String pluginId);
+    void reload(Long operatorId, String pluginId);
 
     /**
      * 卸载插件
+     * @param operatorId 操作者Id
      * @param pluginId 插件Id
      */
-    void uninstall(String pluginId);
+    void uninstall(Long operatorId, String pluginId);
 
     /**
      * 根据插件Id获取插件
@@ -101,12 +107,19 @@ public interface PluginService extends IService<Plugin> {
 
     /**
      * 同步插件运行状态
+     * @param operatorId 操作者Id
      * @param pluginId 插件Id
      */
-    void synchronize(String pluginId);
+    void synchronize(Long operatorId, String pluginId);
 
     /**
-     * 同步所有插件运行状态
+     * 管理员主动同步所有插件运行状态
+     * @param operatorId 操作者Id
+     */
+    void synchronize(Long operatorId);
+
+    /**
+     * 宿主启动时自动同步所有插件运行状态
      */
     void synchronize();
 }

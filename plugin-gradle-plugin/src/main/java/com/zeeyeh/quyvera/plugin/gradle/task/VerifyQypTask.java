@@ -1,9 +1,11 @@
 package com.zeeyeh.quyvera.plugin.gradle.task;
 
+import com.zeeyeh.quyvera.plugin.gradle.util.PluginGradleExceptionUtil;
 import com.zeeyeh.quyvera.plugin.gradle.util.PluginKeyFileUtil;
 import com.zeeyeh.quyvera.plugin.pkg.QypPackageManager;
 import com.zeeyeh.quyvera.plugin.pkg.crypto.LocalPluginKeyProvider;
 import com.zeeyeh.quyvera.plugin.pkg.crypto.LocalPluginTrustProvider;
+import com.zeeyeh.quyvera.plugin.pkg.exception.QypPackageException;
 import com.zeeyeh.quyvera.plugin.pkg.model.QypManifest;
 import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
@@ -42,21 +44,26 @@ public abstract class VerifyQypTask extends DefaultTask {
     @PathSensitive(PathSensitivity.NONE)
     public abstract RegularFileProperty getPackageFile();
 
+
     @TaskAction
     public void verify() {
         LocalPluginKeyProvider keyProvider = new LocalPluginKeyProvider();
         LocalPluginTrustProvider trustProvider = new LocalPluginTrustProvider();
-        QypPackageManager manager = QypPackageManager.createDefault(keyProvider, trustProvider);
-        PublicKey publicKey = PluginKeyFileUtil.readPublicKey(getSigningPublicKeyFile().get().getAsFile().toPath(), getSignatureVersion().get(), manager.getKeyCodec());
-        trustProvider.register(getPluginId().get(), getSigningKeyId().get(), publicKey);
         try {
+            QypPackageManager manager = QypPackageManager.createDefault(keyProvider, trustProvider);
+            PublicKey publicKey = PluginKeyFileUtil.readPublicKey(getSigningPublicKeyFile().get().getAsFile().toPath(), getSignatureVersion().get(), manager.getKeyCodec());
+            trustProvider.register(getPluginId().get(), getSigningKeyId().get(), publicKey);
             QypManifest manifest = manager.verify(getPackageFile().get().getAsFile().toPath());
             validateMetadata(manifest);
             getLogger().lifecycle("Quyvera插件分发包验证通过：{} {}", manifest.plugin().id(), manifest.plugin().version());
+        } catch (QypPackageException e) {
+            throw PluginGradleExceptionUtil.convert("QYP分发包验证失败", e);
         } finally {
+            keyProvider.clear();
             trustProvider.clear();
         }
     }
+
 
     private void validateMetadata(QypManifest manifest) {
         if (!getPluginId().get().equals(manifest.plugin().id())) {

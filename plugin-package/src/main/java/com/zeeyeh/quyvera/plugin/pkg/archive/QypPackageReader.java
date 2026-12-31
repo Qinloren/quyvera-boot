@@ -106,10 +106,10 @@ public final class QypPackageReader {
         QypPayload payload = manifest.payload();
         byte[] data = archive.getEntry(payload.file());
         if (data.length != payload.size()) {
-            throw new QypPackageException(QypErrorCode.INVALID_PACKAGE, "插件载荷实际长度与声明不一致");
+            throw new QypPackageException(QypErrorCode.PAYLOAD_LENGTH_MISMATCH);
         }
         if (!DigestUtil.verifySha256(data, payload.sha256())) {
-            throw new QypPackageException(QypErrorCode.DIGEST_MISMATCH, "插件加密载荷摘要不匹配");
+            throw new QypPackageException(QypErrorCode.PAYLOAD_DIGEST_MISMATCH);
         }
     }
 
@@ -120,11 +120,11 @@ public final class QypPackageReader {
         Map<String, String> declared = manifest.resources();
         Map<String, byte[]> actual = archive.getResources();
         if (!declared.keySet().equals(actual.keySet())) {
-            throw new QypPackageException(QypErrorCode.INVALID_ENTRY, "实际附加资源与描述文件声明不一致");
+            throw new QypPackageException(QypErrorCode.RESOURCE_DECLARATION_MISMATCH);
         }
         declared.forEach((name, digest) -> {
             if (!DigestUtil.verifySha256(actual.get(name), digest)) {
-                throw new QypPackageException(QypErrorCode.DIGEST_MISMATCH, "插件资源摘要不匹配：" + name);
+                throw new QypPackageException(QypErrorCode.RESOURCE_DIGEST_MISMATCH, "插件附加资源摘要不匹配: " + name);
             }
         });
     }
@@ -144,8 +144,11 @@ public final class QypPackageReader {
     }
 
     private void validatePlaintext(byte[] data) {
-        if (data.length == 0 || data.length > QypConstants.MAX_JAR_SIZE) {
-            throw new QypPackageException(QypErrorCode.INVALID_PACKAGE, "解密后的插件载荷大小不合法");
+        if (data.length == 0) {
+            throw new QypPackageException(QypErrorCode.PLAINTEXT_EMPTY);
+        }
+        if (data.length > QypConstants.MAX_JAR_SIZE) {
+            throw new QypPackageException(QypErrorCode.PLAINTEXT_SIZE_EXCEEDED);
         }
     }
 

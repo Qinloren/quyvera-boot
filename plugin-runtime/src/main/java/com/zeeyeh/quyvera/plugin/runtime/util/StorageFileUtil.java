@@ -85,6 +85,7 @@ public final class StorageFileUtil {
     /**
      * 通过输出流写入临时文件并原子替换目标文件。
      */
+
     public static void writeAtomically(Path file, OutputWriter writer) throws IOException {
         Path target = file.toAbsolutePath().normalize();
         initializeDirectory(target.getParent());
@@ -94,10 +95,16 @@ public final class StorageFileUtil {
                 writer.write(output);
             }
             Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } finally {
-            Files.deleteIfExists(temporary);
+        } catch (IOException | RuntimeException | Error failure) {
+            try {
+                Files.deleteIfExists(temporary);
+            } catch (IOException | RuntimeException cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
         }
     }
+
 
     /**
      * 存储文件输出流写入器。

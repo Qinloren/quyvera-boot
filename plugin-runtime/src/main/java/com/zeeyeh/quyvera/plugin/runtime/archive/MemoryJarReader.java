@@ -2,6 +2,8 @@ package com.zeeyeh.quyvera.plugin.runtime.archive;
 
 import com.zeeyeh.quyvera.plugin.pkg.constant.QypConstants;
 import com.zeeyeh.quyvera.plugin.runtime.constant.MemoryJarConstants;
+import com.zeeyeh.quyvera.plugin.runtime.exception.PluginRuntimeErrorCode;
+import com.zeeyeh.quyvera.plugin.runtime.exception.PluginRuntimeException;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -26,6 +28,7 @@ public final class MemoryJarReader {
      * @return 内存归档数据
      * @throws IOException 归档读取或校验失败
      */
+
     public MemoryJarArchive read(byte[] jarBytes) throws IOException {
         Objects.requireNonNull(jarBytes, "JAR数据不能为空");
         validateJarSize(jarBytes);
@@ -37,12 +40,15 @@ public final class MemoryJarReader {
             MemoryJarArchive archive = new MemoryJarArchive(entries);
             success = true;
             return archive;
+        } catch (IOException e) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.JAR_ARCHIVE_READ_FAILED, e);
         } finally {
             if (!success) {
                 clearEntries(entries);
             }
         }
     }
+
 
     private void readEntries(byte[] jarBytes, Map<String, byte[]> entries) throws IOException {
         Set<String> names = new HashSet<>();
@@ -63,46 +69,48 @@ public final class MemoryJarReader {
         }
     }
 
-    private void validateJarSize(byte[] data) throws IOException {
+    private void validateJarSize(byte[] data) {
         if (data.length == 0) {
-            throw new IOException("JAR归档不能为空");
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.JAR_ARCHIVE_EMPTY);
         }
         if (data.length > QypConstants.MAX_JAR_SIZE) {
-            throw new IOException("JAR归档大小超过限制");
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.JAR_ARCHIVE_SIZE_EXCEEDED);
         }
     }
 
-    private void validateEntry(ZipEntry entry, Set<String> names) throws IOException {
+    private void validateEntry(ZipEntry entry, Set<String> names) {
         String name = entry.getName();
         validateEntryName(name);
         if (!names.add(name)) {
-            throw new IOException("存在重复JAR条目：" + name);
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.JAR_DUPLICATE_ENTRY, "存在重复JAR条目: " + name);
         }
         if (names.size() > MemoryJarConstants.MAX_ENTRY_COUNT) {
-            throw new IOException("JAR条目数量超过限制");
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.JAR_ENTRY_COUNT_EXCEEDED);
         }
         if (name.startsWith(MemoryJarConstants.MULTI_RELEASE_PREFIX)) {
-            throw new IOException("当前不支持多版本JAR条目：" + name);
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.JAR_MULTI_RELEASE_UNSUPPORTED);
         }
     }
 
-    private void validateEntryName(String name) throws IOException {
+
+    private void validateEntryName(String name) {
         if (name == null || name.isBlank() || name.length() > MemoryJarConstants.MAX_ENTRY_NAME_LENGTH || name.startsWith("/") || name.contains("\\") || name.contains(":") || name.contains("\0")) {
-            throw new IOException("非法JAR条目名称：" + name);
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.JAR_ENTRY_NAME_INVALID);
         }
         String path = name.endsWith("/") ? name.substring(0, name.length() - 1) : name;
         for (String segment : path.split("/", -1)) {
             if (segment.isEmpty() || ".".equals(segment) || "..".equals(segment)) {
-                throw new IOException("非法JAR条目路径：" + name);
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.JAR_ENTRY_PATH_INVALID);
             }
         }
     }
 
     private void validateDirectory(ZipInputStream input) throws IOException {
         if (input.read() != -1) {
-            throw new IOException("JAR目录条目不允许包含数据");
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.JAR_DIRECTORY_CONTAINS_DATA);
         }
     }
+
 
     private byte[] readEntry(ZipInputStream input, ZipEntry entry, long currentSize) throws IOException {
         long maximumSize = Math.min(MemoryJarConstants.MAX_ENTRY_SIZE, MemoryJarConstants.MAX_EXPANDED_SIZE - currentSize);
@@ -110,20 +118,21 @@ public final class MemoryJarReader {
             maximumSize = Math.min(maximumSize, QypConstants.MAX_MANIFEST_SIZE);
         }
         if (entry.getSize() > maximumSize) {
-            throw new IOException("JAR条目大小超过限制：" + entry.getName());
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.JAR_ENTRY_SIZE_EXCEEDED, "JAR条目声明大小超过限制: " + entry.getName());
         }
         byte[] data = input.readNBytes(Math.toIntExact(maximumSize + 1));
         if (data.length > maximumSize) {
             Arrays.fill(data, (byte) 0);
-            throw new IOException("JAR条目实际解压大小超过限制：" + entry.getName());
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.JAR_ENTRY_EXPANDED_SIZE_EXCEEDED, "JAR条目实际解压大小超过限制: " + entry.getName());
         }
         return data;
     }
 
-    private void validateManifest(Map<String, byte[]> entries) throws IOException {
+
+    private void validateManifest(Map<String, byte[]> entries) {
         byte[] pluginManifest = entries.get(QypConstants.PLUGIN_MANIFEST_FILE);
         if (pluginManifest == null || pluginManifest.length == 0) {
-            throw new IOException("JAR缺少Quyvera插件描述文件");
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_MANIFEST_MISSING);
         }
         byte[] javaManifest = entries.get(JarFile.MANIFEST_NAME);
         if (javaManifest != null) {
@@ -131,24 +140,31 @@ public final class MemoryJarReader {
         }
     }
 
-    private void validateJavaManifest(byte[] data) throws IOException {
-        Manifest manifest = new Manifest(new ByteArrayInputStream(data));
+
+    private void validateJavaManifest(byte[] data) {
+        Manifest manifest;
+        try {
+            manifest = new Manifest(new ByteArrayInputStream(data));
+        } catch (IOException e) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.JAR_JAVA_MANIFEST_INVALID, e);
+        }
         Attributes attributes = manifest.getMainAttributes();
         if (attributes.getValue(Attributes.Name.CLASS_PATH) != null) {
-            throw new IOException("插件JAR不允许使用Manifest Class-Path，请将私有依赖打包进插件");
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.JAR_CLASS_PATH_UNSUPPORTED);
         }
         if ("true".equalsIgnoreCase(attributes.getValue("Multi-Release"))) {
-            throw new IOException("当前不支持Multi-Release JAR");
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.JAR_MULTI_RELEASE_UNSUPPORTED);
         }
         if (isSealed(attributes)) {
-            throw new IOException("当前不支持密封Java包");
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.JAR_SEALED_PACKAGE_UNSUPPORTED);
         }
         for (Attributes value : manifest.getEntries().values()) {
             if (isSealed(value)) {
-                throw new IOException("当前不支持密封Java包");
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.JAR_SEALED_PACKAGE_UNSUPPORTED);
             }
         }
     }
+
 
     private boolean isSealed(Attributes attributes) {
         return "true".equalsIgnoreCase(attributes.getValue("Sealed"));

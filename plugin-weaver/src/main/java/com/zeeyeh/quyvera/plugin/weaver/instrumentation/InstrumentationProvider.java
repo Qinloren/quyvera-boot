@@ -1,5 +1,8 @@
 package com.zeeyeh.quyvera.plugin.weaver.instrumentation;
 
+import com.zeeyeh.quyvera.plugin.weaver.exception.WeaverErrorCode;
+import com.zeeyeh.quyvera.plugin.weaver.exception.WeaverException;
+
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.InvocationTargetException;
 
@@ -18,10 +21,18 @@ public final class InstrumentationProvider {
         try {
             Class<?> agent = Class.forName(AGENT_CLASS, true, ClassLoader.getSystemClassLoader());
             return (Instrumentation) agent.getMethod("getInstrumentation").invoke(null);
-        } catch (InvocationTargetException exception) {
-            throw new IllegalStateException("Agent初始化失败", exception.getCause());
-        } catch (ReflectiveOperationException exception) {
-            throw new IllegalStateException("请通过-javaagent启动", exception);
+        } catch (ClassNotFoundException e) {
+            throw new WeaverException(WeaverErrorCode.AGENT_NOT_INITIALIZED, "请通过-javaagent启动宿主", e);
+        } catch (InvocationTargetException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof Error error && !(error instanceof LinkageError)) {
+                throw error;
+            }
+            throw new WeaverException(WeaverErrorCode.AGENT_INITIALIZATION_FAILED, cause == null ? e : cause);
+        } catch (ExceptionInInitializerError e) {
+            throw new WeaverException(WeaverErrorCode.AGENT_INITIALIZATION_FAILED, e);
+        } catch (ReflectiveOperationException | ClassCastException | SecurityException e) {
+            throw new WeaverException(WeaverErrorCode.AGENT_ACCESS_FAILED, e);
         }
     }
 }

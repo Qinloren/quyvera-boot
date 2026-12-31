@@ -20,10 +20,11 @@ import org.springframework.web.multipart.MultipartFile;
 @Validated
 @RestController
 @RequestMapping("/api/plugins")
-//@PreAuthorize("hasRole('ADMIN')")
 public class PluginController {
 
-    private static final String PLUGIN_ID_PATTERN = "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$";
+    private static final String PLUGIN_ID_PATTERN =
+            "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$";
+
     private final PluginService pluginService;
 
     public PluginController(PluginService pluginService) {
@@ -32,8 +33,14 @@ public class PluginController {
 
     /**
      * 从本地安装插件。
+     *
+     * @param file 插件分发包文件
+     * @return 已安装插件信息
      */
-    @PostMapping(value = "/install/local", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PostMapping(
+            value = "/install/local",
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE
+    )
     public PluginVo installFromLocal(@RequestPart("file") MultipartFile file) {
         Long operatorId = SecurityUtil.getCurrentUserId();
         return pluginService.install(operatorId, file);
@@ -41,54 +48,89 @@ public class PluginController {
 
     /**
      * 导入插件解密密钥。
+     *
+     * @param dto 密钥注册参数
      */
     @PostMapping("/keys/encryption")
     public void registerEncryptionKey(@Valid @RequestBody PluginKeyRegisterDto dto) {
-        pluginService.registerEncryptionKey(dto.getPluginId(), dto.getKeyId(), dto.getCryptoVersion(), dto.getEncoded());
+        Long operatorId = SecurityUtil.getCurrentUserId();
+
+        pluginService.registerEncryptionKey(
+                operatorId,
+                dto.getPluginId(),
+                dto.getKeyId(),
+                dto.getCryptoVersion(),
+                dto.getEncoded()
+        );
     }
 
     /**
      * 导入插件可信签名公钥。
+     *
+     * @param dto 密钥注册参数
      */
     @PostMapping("/keys/trust")
     public void registerTrustedKey(@Valid @RequestBody PluginKeyRegisterDto dto) {
-        pluginService.registerTrustedKey(dto.getPluginId(), dto.getKeyId(), dto.getCryptoVersion(), dto.getEncoded());
+        Long operatorId = SecurityUtil.getCurrentUserId();
+
+        pluginService.registerTrustedKey(
+                operatorId,
+                dto.getPluginId(),
+                dto.getKeyId(),
+                dto.getCryptoVersion(),
+                dto.getEncoded()
+        );
     }
 
     /**
      * 启用插件。
+     *
+     * @param pluginId 插件Id
      */
     @PostMapping("/{pid}/enable")
     public void enable(@PathVariable("pid") @Pattern(regexp = PLUGIN_ID_PATTERN) String pluginId) {
-        pluginService.enable(pluginId);
+        Long operatorId = SecurityUtil.getCurrentUserId();
+        pluginService.enable(operatorId, pluginId);
     }
 
     /**
      * 禁用插件。
+     *
+     * @param pluginId 插件Id
      */
     @PostMapping("/{pid}/disable")
     public void disable(@PathVariable("pid") @Pattern(regexp = PLUGIN_ID_PATTERN) String pluginId) {
-        pluginService.disable(pluginId);
+        Long operatorId = SecurityUtil.getCurrentUserId();
+        pluginService.disable(operatorId, pluginId);
     }
 
     /**
      * 重新加载插件。
+     *
+     * @param pluginId 插件Id
      */
     @PostMapping("/{pid}/reload")
     public void reload(@PathVariable("pid") @Pattern(regexp = PLUGIN_ID_PATTERN) String pluginId) {
-        pluginService.reload(pluginId);
+        Long operatorId = SecurityUtil.getCurrentUserId();
+        pluginService.reload(operatorId, pluginId);
     }
 
     /**
      * 卸载插件。
+     *
+     * @param pluginId 插件Id
      */
     @PostMapping("/{pid}/uninstall")
     public void uninstall(@PathVariable("pid") @Pattern(regexp = PLUGIN_ID_PATTERN) String pluginId) {
-        pluginService.uninstall(pluginId);
+        Long operatorId = SecurityUtil.getCurrentUserId();
+        pluginService.uninstall(operatorId, pluginId);
     }
 
     /**
      * 获取插件详情。
+     *
+     * @param pluginId 插件Id
+     * @return 插件信息
      */
     @GetMapping("/{pid}")
     public PluginVo getPlugin(@PathVariable("pid") @Pattern(regexp = PLUGIN_ID_PATTERN) String pluginId) {
@@ -97,6 +139,9 @@ public class PluginController {
 
     /**
      * 分页查询插件。
+     *
+     * @param dto 插件分页查询参数
+     * @return 插件分页结果
      */
     @GetMapping("/page")
     public PageResult<PluginVo> pageQuery(@Valid @ModelAttribute PluginPageQueryDto dto) {
@@ -105,6 +150,9 @@ public class PluginController {
 
     /**
      * 判断插件是否已安装。
+     *
+     * @param pluginId 插件Id
+     * @return 是否已安装
      */
     @GetMapping("/{pid}/installed")
     public boolean isInstalled(@PathVariable("pid") @Pattern(regexp = PLUGIN_ID_PATTERN) String pluginId) {
@@ -113,6 +161,9 @@ public class PluginController {
 
     /**
      * 判断插件是否已启用。
+     *
+     * @param pluginId 插件Id
+     * @return 是否已启用
      */
     @GetMapping("/{pid}/enabled")
     public boolean isEnabled(@PathVariable("pid") @Pattern(regexp = PLUGIN_ID_PATTERN) String pluginId) {
@@ -121,10 +172,13 @@ public class PluginController {
 
     /**
      * 同步指定插件运行状态。
+     *
+     * @param pluginId 插件Id
      */
     @PostMapping("/{pid}/synchronize")
     public void synchronize(@PathVariable("pid") @Pattern(regexp = PLUGIN_ID_PATTERN) String pluginId) {
-        pluginService.synchronize(pluginId);
+        Long operatorId = SecurityUtil.getCurrentUserId();
+        pluginService.synchronize(operatorId, pluginId);
     }
 
     /**
@@ -132,6 +186,7 @@ public class PluginController {
      */
     @PostMapping("/synchronize")
     public void synchronize() {
-        pluginService.synchronize();
+        Long operatorId = SecurityUtil.getCurrentUserId();
+        pluginService.synchronize(operatorId);
     }
 }

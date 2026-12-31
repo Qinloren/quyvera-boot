@@ -1,5 +1,6 @@
 package com.zeeyeh.quyvera.plugin.gradle.task;
 
+import com.zeeyeh.quyvera.plugin.gradle.util.PluginGradleExceptionUtil;
 import com.zeeyeh.quyvera.plugin.gradle.util.PluginKeyFileUtil;
 import com.zeeyeh.quyvera.plugin.gradle.util.PluginMetadataUtil;
 import com.zeeyeh.quyvera.plugin.gradle.util.PluginResourceUtil;
@@ -7,6 +8,7 @@ import com.zeeyeh.quyvera.plugin.pkg.QypPackageManager;
 import com.zeeyeh.quyvera.plugin.pkg.crypto.LocalPluginKeyProvider;
 import com.zeeyeh.quyvera.plugin.pkg.crypto.LocalPluginTrustProvider;
 import com.zeeyeh.quyvera.plugin.pkg.crypto.PluginKeyCodec;
+import com.zeeyeh.quyvera.plugin.pkg.exception.QypPackageException;
 import com.zeeyeh.quyvera.plugin.pkg.model.QypBuildRequest;
 import com.zeeyeh.quyvera.plugin.pkg.model.QypManifest;
 import com.zeeyeh.quyvera.plugin.sdk.api.PluginMeta;
@@ -90,23 +92,27 @@ public abstract class BuildQypTask extends DefaultTask {
     @Internal
     public abstract DirectoryProperty getResourcesDirectory();
 
+
     @TaskAction
     public void buildPackage() {
-        PluginMeta meta = createMeta();
         LocalPluginKeyProvider keyProvider = new LocalPluginKeyProvider();
         LocalPluginTrustProvider trustProvider = new LocalPluginTrustProvider();
-        QypPackageManager manager = QypPackageManager.createDefault(keyProvider, trustProvider);
         try {
+            PluginMeta meta = createMeta();
+            QypPackageManager manager = QypPackageManager.createDefault(keyProvider, trustProvider);
             SecretKey encryptionKey = readEncryptionKey(manager.getKeyCodec());
             PrivateKey privateKey = readPrivateKey(manager.getKeyCodec());
             PublicKey publicKey = readPublicKey(manager.getKeyCodec());
             trustProvider.register(meta.id(), getSigningKeyId().get(), publicKey);
             buildAndPublish(manager, meta, encryptionKey, privateKey);
+        } catch (QypPackageException e) {
+            throw PluginGradleExceptionUtil.convert("QYP分发包构建失败", e);
         } finally {
             keyProvider.clear();
             trustProvider.clear();
         }
     }
+
 
     private PluginMeta createMeta() {
         return PluginMetadataUtil.createMeta(getPluginId().get(), getPluginName().get(), getPluginVersion().get(), getPluginDescription().get(), getApiVersion().get(), getMainClass().get(), getAuthors().get());
@@ -165,7 +171,7 @@ public abstract class BuildQypTask extends DefaultTask {
         }
         try {
             Files.deleteIfExists(file);
-        } catch (IOException e) {
+        } catch (IOException | SecurityException e) {
             getLogger().warn("清理临时构建文件失败：{}", file, e);
         }
     }

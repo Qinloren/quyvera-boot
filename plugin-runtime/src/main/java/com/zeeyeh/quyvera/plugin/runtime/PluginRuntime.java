@@ -3,12 +3,15 @@ package com.zeeyeh.quyvera.plugin.runtime;
 import com.zeeyeh.quyvera.plugin.pkg.QypPackageManager;
 import com.zeeyeh.quyvera.plugin.pkg.crypto.CryptoRegistry;
 import com.zeeyeh.quyvera.plugin.pkg.crypto.PluginKeyCodec;
+import com.zeeyeh.quyvera.plugin.pkg.exception.QypPackageException;
 import com.zeeyeh.quyvera.plugin.pkg.util.DigestUtil;
 import com.zeeyeh.quyvera.plugin.runtime.config.DefaultPluginConfig;
 import com.zeeyeh.quyvera.plugin.runtime.constant.PluginStorageConstants;
 import com.zeeyeh.quyvera.plugin.runtime.context.DefaultPluginContext;
 import com.zeeyeh.quyvera.plugin.runtime.discovery.PluginScanner;
 import com.zeeyeh.quyvera.plugin.runtime.event.DefaultPluginEventBus;
+import com.zeeyeh.quyvera.plugin.runtime.exception.PluginRuntimeErrorCode;
+import com.zeeyeh.quyvera.plugin.runtime.exception.PluginRuntimeException;
 import com.zeeyeh.quyvera.plugin.runtime.extension.DefaultExtensionRegistry;
 import com.zeeyeh.quyvera.plugin.runtime.lifecycle.CallbackGate;
 import com.zeeyeh.quyvera.plugin.runtime.loader.PluginLoader;
@@ -22,6 +25,7 @@ import com.zeeyeh.quyvera.plugin.sdk.api.PluginMeta;
 import com.zeeyeh.quyvera.plugin.sdk.event.PluginEvent;
 import com.zeeyeh.quyvera.plugin.sdk.extension.ExtensionPoint;
 import com.zeeyeh.quyvera.plugin.sdk.lifecycle.PluginState;
+import com.zeeyeh.quyvera.plugin.weaver.exception.WeaverException;
 import com.zeeyeh.quyvera.plugin.weaver.instrumentation.InstrumentationProvider;
 import com.zeeyeh.quyvera.plugin.weaver.instrumentation.TransformerInstaller;
 import com.zeeyeh.quyvera.plugin.weaver.registry.TransformPlanRegistry;
@@ -117,26 +121,34 @@ public final class PluginRuntime implements AutoCloseable {
         this.keystorePassword = keystorePassword.clone();
     }
 
-
     public void initialize() {
         manage(() -> {
             if (initialized) {
                 return null;
             }
             if (!ACTIVE_RUNTIME.compareAndSet(null, this)) {
-                throw new IllegalStateException("当前JVM已经存在一个PluginRuntime");
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.RUNTIME_ALREADY_INITIALIZED);
             }
             try {
-                root = StorageFileUtil.initializeDirectory(root);
-                root = root.toRealPath();
-                initializeStorage();
+                try {
+                    root = StorageFileUtil.initializeDirectory(root);
+                    root = root.toRealPath();
+                    initializeStorage();
+                } catch (IOException e) {
+                    throw new PluginRuntimeException(PluginRuntimeErrorCode.STORAGE_INITIALIZATION_FAILED, e);
+                }
                 installer.install();
                 initialized = true;
                 Arrays.fill(keystorePassword, '\0');
                 return null;
             } catch (Exception | Error e) {
-                closeStorage();
-                ACTIVE_RUNTIME.compareAndSet(this, null);
+                try {
+                    closeStorage();
+                } catch (RuntimeException cleanup) {
+                    e.addSuppressed(cleanup);
+                } finally {
+                    ACTIVE_RUNTIME.compareAndSet(this, null);
+                }
                 throw e;
             }
         });
@@ -174,8 +186,10 @@ public final class PluginRuntime implements AutoCloseable {
         keyCodec = null;
     }
 
+
     /**
      * 根据持久化记录发现已安装的QYP插件，暂不执行插件代码。
+     *
      * @return 插件列表
      */
     public List<PluginInfo> loadAll() {
@@ -188,27 +202,10 @@ public final class PluginRuntime implements AutoCloseable {
             for (var candidate : scanner.scan()) {
                 var instance = new PluginInstance(candidate.jar(), candidate.manifest());
                 if (discovered.putIfAbsent(instance.id(), instance) != null) {
-                    throw new IllegalStateException("插件ID重复: " + instance.id());
+                    throw new PluginRuntimeException(PluginRuntimeErrorCode.DUPLICATE_PLUGIN_ID, "扫描到重复的插件ID: " + instance.id());
                 }
             }
-            Path enabled = root.resolve(PluginStorageConstants.ENABLED_FILE);
-            Set<String> saved = new LinkedHashSet<>();
-            if (Files.exists(enabled, LinkOption.NOFOLLOW_LINKS)) {
-                if (!Files.isRegularFile(enabled, LinkOption.NOFOLLOW_LINKS)) {
-                    throw new IOException("enabled.list不是普通文件");
-                }
-                for (String line : Files.readAllLines(enabled, StandardCharsets.UTF_8)) {
-                    String id = line.trim();
-                    if (id.isEmpty() || id.startsWith("#")) {
-                        continue;
-                    }
-                    PluginManifest.validateId(id);
-                    if (!discovered.containsKey(id)) {
-                        throw new IllegalStateException("启用清单引用不存在的插件: " + id);
-                    }
-                    saved.add(id);
-                }
-            }
+            Set<String> saved = readDesiredEnabled(discovered);
             plugins.putAll(discovered);
             desiredEnabled.addAll(saved);
             scanned = true;
@@ -216,15 +213,61 @@ public final class PluginRuntime implements AutoCloseable {
         });
     }
 
+
     /**
-     * 启动第一阶段：依赖排序、加载Provider、编织字节码。Bridge暂不接受回调.
-     * Spring初始化前调用；如果希望Spring启动期间Patch也生效，紧接着调用activatePrepared。
+     * 读取并校验持久化插件启用清单。
+     * @param discovered 已发现的插件
+     * @return 期望启用的插件ID集合
+     */
+    private Set<String> readDesiredEnabled(Map<String, PluginInstance> discovered) {
+        Path enabled = root.resolve(PluginStorageConstants.ENABLED_FILE);
+        Set<String> saved = new LinkedHashSet<>();
+        if (Files.notExists(enabled, LinkOption.NOFOLLOW_LINKS)) {
+            return saved;
+        }
+        if (!Files.isRegularFile(enabled, LinkOption.NOFOLLOW_LINKS)) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.INVALID_ENABLED_FILE);
+        }
+        List<String> lines;
+        try {
+            lines = Files.readAllLines(enabled, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.ENABLED_FILE_READ_FAILED, e);
+        }
+        for (String line : lines) {
+            String id = line.trim();
+            if (id.isEmpty() || id.startsWith("#")) {
+                continue;
+            }
+            try {
+                PluginManifest.validateId(id);
+            } catch (IllegalArgumentException e) {
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.INVALID_ENABLED_PLUGIN_ID, e);
+            }
+            if (!discovered.containsKey(id)) {
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.ENABLED_PLUGIN_NOT_FOUND, "启用清单引用不存在的插件: " + id);
+            }
+            saved.add(id);
+        }
+        return saved;
+    }
+
+
+    /**
+     * 启动第一阶段：依赖排序、加载Provider、编织字节码。
+     * Bridge暂不接受回调。
      */
     public void prepareStartup() {
         manage(() -> {
             requireScanned();
-            if (startupHandled || startupPending || !activationOrder.isEmpty()) {
-                throw new IllegalStateException("启动阶段只能执行一次");
+            if (startupHandled) {
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.STARTUP_ALREADY_COMPLETED);
+            }
+            if (startupPending) {
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.STARTUP_ALREADY_PREPARED);
+            }
+            if (!activationOrder.isEmpty()) {
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.STARTUP_ACTIVATION_PENDING);
             }
             List<PluginInstance> order = startupOrder();
             startupPending = true;
@@ -247,14 +290,19 @@ public final class PluginRuntime implements AutoCloseable {
         });
     }
 
+
     /**
-     * 启动第二阶段：按依赖顺序执行onLoad/onEnable，成功后开放各自的回调.
+     * 启动第二阶段：按依赖顺序执行onLoad/onEnable，
+     * 成功后开放各自的回调。
      */
     public void activatePrepared() {
         manage(() -> {
             requireScanned();
+            if (startupHandled) {
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.STARTUP_ALREADY_COMPLETED);
+            }
             if (!startupPending) {
-                throw new IllegalStateException("请先调用prepareStartup");
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.STARTUP_NOT_PREPARED);
             }
             PluginInstance current = null;
             try {
@@ -278,6 +326,7 @@ public final class PluginRuntime implements AutoCloseable {
         });
     }
 
+
     /**
      * 无Spring依赖的插件可在宿主入口一次性启用.
      */
@@ -287,28 +336,39 @@ public final class PluginRuntime implements AutoCloseable {
     }
 
 
+
     /**
      * 安装加密QYP分发包。
      * 安装期间验证签名、解密载荷及描述信息，但不自动启用。
+     *
      * @param externalPackage 外部QYP文件路径
      * @return 插件安装信息
      */
     public PluginInfo install(Path externalPackage) {
         return manage(() -> {
             requireOperational();
-            PluginStorageEntry entry = packageStorage.store(externalPackage);
+            PluginStorageEntry entry;
+            try {
+                entry = packageStorage.store(externalPackage);
+            } catch (IOException e) {
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_PACKAGE_STORE_FAILED, e);
+            }
             boolean committed = false;
             try {
                 String id = entry.pluginId();
                 if (plugins.containsKey(id) || storageRegistry.contains(id)) {
-                    throw new IllegalStateException("插件已安装: " + id);
+                    throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_ALREADY_INSTALLED, "插件已安装: " + id);
                 }
                 Path packagePath = packageStorage.resolve(entry);
                 PluginManifest manifest = loader.readManifest(packagePath);
                 validateStorageEntry(entry, manifest);
                 checkApi(manifest);
                 PluginInstance instance = new PluginInstance(packagePath, manifest);
-                storageRegistry.register(entry);
+                try {
+                    storageRegistry.register(entry);
+                } catch (IOException e) {
+                    throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_REGISTRY_WRITE_FAILED, e);
+                }
                 committed = true;
                 plugins.put(id, instance);
                 return info(instance);
@@ -325,21 +385,27 @@ public final class PluginRuntime implements AutoCloseable {
         });
     }
 
+
     /**
      * 校验持久化安装记录与实际插件描述是否一致。
+     *
+     * @param entry 插件存储记录
+     * @param manifest 插件描述信息
      */
     private static void validateStorageEntry(PluginStorageEntry entry, PluginManifest manifest) {
         PluginMeta meta = manifest.pluginMeta();
         if (!entry.pluginId().equals(meta.id())) {
-            throw new IllegalArgumentException("插件存储记录与实际插件ID不一致");
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.STORAGE_PLUGIN_ID_MISMATCH, "记录ID: " + entry.pluginId() + "，实际ID: " + meta.id());
         }
         if (!entry.version().equals(meta.version())) {
-            throw new IllegalArgumentException("插件存储记录与实际插件版本不一致");
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.STORAGE_PLUGIN_VERSION_MISMATCH, "记录版本: " + entry.version() + "，实际版本: " + meta.version());
         }
     }
 
+
     /**
-     * 启用插件.
+     * 启用插件。
+     *
      * @param id 插件ID
      */
     public void enable(String id) {
@@ -350,7 +416,7 @@ public final class PluginRuntime implements AutoCloseable {
                 return null;
             }
             if (instance.activation != null) {
-                throw new IllegalStateException("存在未清理激活，请先禁用或重启: " + id);
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_ACTIVATION_PENDING);
             }
             requireEnabledDependencies(instance);
             try {
@@ -368,9 +434,10 @@ public final class PluginRuntime implements AutoCloseable {
                         failure.addSuppressed(cleanup);
                     }
                 }
+                RuntimeException exception = wrapOperationFailure(PluginRuntimeErrorCode.PLUGIN_ENABLE_FAILED, failure);
                 instance.state = PluginState.FAILED;
-                instance.error = describe(failure);
-                throw failure;
+                instance.error = describe(exception);
+                throw exception;
             }
             return null;
         });
@@ -390,13 +457,13 @@ public final class PluginRuntime implements AutoCloseable {
     }
 
 
+
     private void disableInternal(PluginInstance instance) throws Exception {
         String id = instance.id();
-        // 已启用或待启用的依赖者必须先停掉；避免下次启动出现不满足的依赖。
+        // 已启用或待启用的依赖者必须先停掉。
         for (PluginInstance other : plugins.values()) {
-            if (!other.id().equals(id) && (other.activation != null || desiredEnabled.contains(other.id()))
-                && other.manifest.dependencies().containsKey(id)) {
-                throw new IllegalStateException("请先禁用依赖此插件的 " + other.id());
+            if (!other.id().equals(id) && (other.activation != null || desiredEnabled.contains(other.id())) && other.manifest.dependencies().containsKey(id)) {
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_IN_USE, "请先禁用依赖此插件的 " + other.id());
             }
         }
         Set<String> old = new LinkedHashSet<>(desiredEnabled);
@@ -413,7 +480,8 @@ public final class PluginRuntime implements AutoCloseable {
                 instance.error = null;
             }
         } catch (Exception | LinkageError failure) {
-            // 激活仍在内存时，恢复启用清单；如果已经释放则维持禁用。
+            // 激活仍在内存时恢复启用清单；
+            // 如果已经释放则维持禁用。
             if (instance.activation != null && !desiredEnabled.equals(old)) {
                 try {
                     saveDesired(old);
@@ -421,39 +489,48 @@ public final class PluginRuntime implements AutoCloseable {
                     failure.addSuppressed(e);
                 }
             }
-            throw failure;
+            throw wrapOperationFailure(PluginRuntimeErrorCode.PLUGIN_DISABLE_FAILED, failure);
         }
     }
+
+
 
 
     /**
      * 禁用并卸载插件。
      * 保留插件运行数据、配置文件及已导入的密钥。
+     *
      * @param id 插件ID
      */
     public void uninstall(String id) {
         manage(() -> {
             requireOperational();
             PluginInstance instance = requirePlugin(id);
-            PluginStorageEntry entry = storageRegistry.find(id).orElseThrow(() -> new IllegalStateException("插件存储记录不存在: " + id));
+            PluginStorageEntry entry = storageRegistry.find(id)
+                    .orElseThrow(() -> new PluginRuntimeException(PluginRuntimeErrorCode.STORAGE_ENTRY_NOT_FOUND, "插件存储记录不存在: " + id));
             if (!packageStorage.resolve(entry).equals(instance.jar)) {
-                throw new IllegalStateException("插件存储记录与运行时路径不一致: " + id);
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.STORAGE_PLUGIN_PATH_MISMATCH, "插件存储记录与运行时路径不一致: " + id);
             }
             disableInternal(instance);
             if (instance.activation != null) {
-                throw new IllegalStateException("插件仍在内存中");
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_STILL_ACTIVE, "插件激活实例尚未释放: " + id);
             }
-            storageRegistry.remove(id);
+            try {
+                storageRegistry.remove(id);
+            } catch (IOException e) {
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_REGISTRY_REMOVE_FAILED, e);
+            }
             instance.state = PluginState.UNLOADED;
             plugins.remove(id, instance);
             try {
                 packageStorage.delete(entry);
             } catch (IOException e) {
-                throw new IOException("插件已从注册表卸载，但残留QYP文件清理失败: " + id, e);
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_PACKAGE_DELETE_FAILED, "插件已从注册表卸载，但残留QYP文件清理失败: " + id, e);
             }
             return null;
         });
     }
+
 
 
     public List<PluginInfo> listPlugins() {
@@ -477,13 +554,14 @@ public final class PluginRuntime implements AutoCloseable {
         return installer.isBroken();
     }
 
+
     /**
      * 关闭插件运行时。
      * 不修改启用清单，下次启动恢复原先期望状态。
      */
     public void shutdown() {
         if (CallbackGate.inCallback() || managementLock.isHeldByCurrentThread()) {
-            throw new IllegalStateException("禁止在插件回调或管理操作中关闭Runtime");
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.REENTRANT_SHUTDOWN);
         }
         managementLock.lock();
         try {
@@ -494,11 +572,11 @@ public final class PluginRuntime implements AutoCloseable {
                 try {
                     stop(requirePlugin(id));
                 } catch (Exception | LinkageError e) {
-                    throw new IllegalStateException("关闭插件失败: " + id + "，未强制释放仍可能使用的类加载器", e);
+                    throw wrapOperationFailure(PluginRuntimeErrorCode.PLUGIN_SHUTDOWN_FAILED, e);
                 }
             }
             if (installer.isInstalled() && !installer.uninstall()) {
-                throw new IllegalStateException("Transformer注销失败");
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.TRANSFORMER_UNINSTALL_FAILED);
             }
             closeStorage();
             Arrays.fill(keystorePassword, '\0');
@@ -510,6 +588,7 @@ public final class PluginRuntime implements AutoCloseable {
     }
 
 
+
     @Override
     public void close() {
         shutdown();
@@ -519,7 +598,11 @@ public final class PluginRuntime implements AutoCloseable {
         checkApi(instance.manifest);
         Path dataDirectory = resolveDataDirectory(instance.id());
         Map<String, Object> config = new LinkedHashMap<>(instance.manifest.defaultConfig());
-        config.putAll(reader.readConfig(dataDirectory.resolve("config.yml")));
+        try {
+            config.putAll(reader.readConfig(dataDirectory.resolve("config.yml")));
+        } catch (IOException e) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_CONFIG_READ_FAILED, e);
+        }
         PluginLoader.Prepared prepared = loader.prepare(instance.jar, instance.manifest);
         String token = UUID.randomUUID().toString();
         CallbackGate gate = new CallbackGate(prepared.classLoader());
@@ -547,28 +630,47 @@ public final class PluginRuntime implements AutoCloseable {
 
     /**
      * 获取指定插件的独立运行数据目录。
+     *
      * @param pluginId 插件ID
      * @return 插件数据目录
-     * @throws IOException 数据目录初始化失败
      */
-    private Path resolveDataDirectory(String pluginId) throws IOException {
+    private Path resolveDataDirectory(String pluginId) {
         PluginManifest.validateId(pluginId);
-        Path dataRoot = StorageFileUtil.initializeDirectory(root.resolve(PluginStorageConstants.DATA_DIRECTORY));
-        String directoryName = DigestUtil.sha256Hex(pluginId.getBytes(StandardCharsets.UTF_8));
-        return StorageFileUtil.initializeDirectory(dataRoot.resolve(directoryName));
+        try {
+            Path dataRoot = StorageFileUtil.initializeDirectory(root.resolve(PluginStorageConstants.DATA_DIRECTORY));
+            String directoryName = DigestUtil.sha256Hex(pluginId.getBytes(StandardCharsets.UTF_8));
+            return StorageFileUtil.initializeDirectory(dataRoot.resolve(directoryName));
+        } catch (IOException e) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_DATA_DIRECTORY_FAILED, e);
+        }
     }
+
 
     private void runLifecycle(PluginInstance instance) throws Exception {
         var a = Objects.requireNonNull(instance.activation);
         a.main = loader.instantiateMain(a.prepared, instance.manifest);
         PluginLoader.withLoader(a.prepared.classLoader(), () -> {
             a.loadAttempted = true;
-            a.main.initializeContext(a.context);
-            a.main.onLoad();
+            executeLifecycle(PluginRuntimeErrorCode.PLUGIN_CONTEXT_INITIALIZATION_FAILED, () -> a.main.initializeContext(a.context));
+            executeLifecycle(PluginRuntimeErrorCode.PLUGIN_ON_LOAD_FAILED, a.main::onLoad);
             a.enableAttempted = true;
-            a.main.onEnable();
+            executeLifecycle(PluginRuntimeErrorCode.PLUGIN_ON_ENABLE_FAILED, a.main::onEnable);
             return null;
         });
+    }
+
+    /**
+     * 执行插件生命周期方法并记录对应阶段的异常类型。
+     *
+     * @param errorCode 生命周期错误码
+     * @param operation 生命周期方法
+     */
+    private static void executeLifecycle(PluginRuntimeErrorCode errorCode, Runnable operation) {
+        try {
+            operation.run();
+        } catch (RuntimeException | LinkageError failure) {
+            throw new PluginRuntimeException(errorCode, failure);
+        }
     }
 
     private static void open(PluginInstance instance) {
@@ -576,6 +678,7 @@ public final class PluginRuntime implements AutoCloseable {
         instance.error = null;
         instance.activation.gate.open();
     }
+
 
     private void stop(PluginInstance instance) throws Exception {
         var a = instance.activation;
@@ -603,18 +706,22 @@ public final class PluginRuntime implements AutoCloseable {
         instance.activation = null;
         activationOrder.remove(instance.id());
         instance.state = failure == null ? PluginState.DISABLED : PluginState.FAILED;
-        instance.error = failure == null ? null : describe(failure);
-        if (failure != null) {
-            throw new IllegalStateException("插件已停止，但清理回调报错: " + instance.id(), failure);
+        if (failure == null) {
+            instance.error = null;
+            return;
         }
+        PluginRuntimeException exception = new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_CLEANUP_FAILED, "插件已停止，但生命周期清理失败: " + instance.id(), failure);
+        instance.error = describe(exception);
+        throw exception;
     }
+
 
     private static Throwable cleanupActivation(PluginInstance.Activation a) {
         Throwable failure = null;
         if (a.main != null && a.enableAttempted) {
             try {
                 PluginLoader.withLoader(a.prepared.classLoader(), () -> {
-                    a.main.onDisable();
+                    executeLifecycle(PluginRuntimeErrorCode.PLUGIN_ON_DISABLE_FAILED, a.main::onDisable);
                     return null;
                 });
             } catch (Exception | LinkageError e) {
@@ -624,7 +731,7 @@ public final class PluginRuntime implements AutoCloseable {
         if (a.main != null && a.loadAttempted) {
             try {
                 PluginLoader.withLoader(a.prepared.classLoader(), () -> {
-                    a.main.onUnload();
+                    executeLifecycle(PluginRuntimeErrorCode.PLUGIN_ON_UNLOAD_FAILED, a.main::onUnload);
                     return null;
                 });
             } catch (Exception | LinkageError e) {
@@ -643,6 +750,7 @@ public final class PluginRuntime implements AutoCloseable {
         }
         return failure;
     }
+
 
     private void cleanupStartup(Throwable failure) {
         for (String id : List.copyOf(activationOrder).reversed()) {
@@ -667,20 +775,21 @@ public final class PluginRuntime implements AutoCloseable {
         return result;
     }
 
+
     private void visit(String id, Set<String> active, Set<String> visited, List<PluginInstance> result) {
         if (visited.contains(id)) {
             return;
         }
         if (!active.add(id)) {
-            throw new IllegalStateException("插件依赖循环: " + id);
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.DEPENDENCY_CYCLE, "插件依赖循环: " + id);
         }
         PluginInstance instance = requirePlugin(id);
         checkApi(instance.manifest);
         for (String dependency : instance.manifest.dependencies().keySet().stream().sorted().toList()) {
-            if (!desiredEnabled.contains(dependency)) {
-                throw new IllegalStateException(id + " 依赖未启用的 " + dependency);
-            }
             checkDependency(instance, dependency);
+            if (!desiredEnabled.contains(dependency)) {
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.DEPENDENCY_NOT_ENABLED, id + " 依赖未启用的 " + dependency);
+            }
             visit(dependency, active, visited, result);
         }
         active.remove(id);
@@ -692,90 +801,135 @@ public final class PluginRuntime implements AutoCloseable {
         for (String id : instance.manifest.dependencies().keySet()) {
             PluginInstance dependency = checkDependency(instance, id);
             if (dependency.state != PluginState.ENABLED) {
-                throw new IllegalStateException("请先启用依赖插件: " + id);
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.DEPENDENCY_NOT_ENABLED, "请先启用依赖插件: " + id);
             }
         }
     }
 
     private PluginInstance checkDependency(PluginInstance owner, String id) {
-        PluginInstance dependency = requirePlugin(id);
+        PluginInstance dependency = plugins.get(PluginManifest.validateId(id));
+        if (dependency == null) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.DEPENDENCY_NOT_FOUND, "插件 " + owner.id() + " 缺少依赖: " + id);
+        }
         String required = owner.manifest.dependencies().get(id);
-        if (!required.equals("*") && !required.equals(dependency.manifest.pluginMeta().version())) {
-            throw new IllegalArgumentException("插件依赖版本不匹配: " + id + "，需要 " + required);
+        String actual = dependency.manifest.pluginMeta().version();
+        if (!required.equals("*") && !required.equals(actual)) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.DEPENDENCY_VERSION_INCOMPATIBLE, "依赖插件: " + id + "，要求版本: " + required + "，实际版本: " + actual);
         }
         return dependency;
     }
 
     private void checkApi(PluginManifest manifest) {
-        if (!apiVersion.equals(manifest.pluginMeta().apiVersion())) {
-            throw new IllegalArgumentException("SDK API版本不兼容: " + manifest.pluginMeta().id() + "，宿主=" + apiVersion);
+        PluginMeta meta = manifest.pluginMeta();
+        if (!apiVersion.equals(meta.apiVersion())) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.API_VERSION_INCOMPATIBLE, "插件: " + meta.id() + "，插件API版本: " + meta.apiVersion() + "，宿主API版本: " + apiVersion);
         }
     }
 
-    private void saveDesired(Set<String> next) throws IOException {
-        Path temp = Files.createTempFile(root, ".enabled-", ".tmp");
+
+    private void saveDesired(Set<String> next) {
+        Path temp = null;
         try {
+            temp = Files.createTempFile(root, ".enabled-", ".tmp");
             Files.write(temp, next.stream().sorted().toList(), StandardCharsets.UTF_8);
             // 不支持原子替换时明确失败，避免写坏启用清单。
             Files.move(temp, root.resolve(PluginStorageConstants.ENABLED_FILE), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             desiredEnabled.clear();
             desiredEnabled.addAll(next);
-        } finally {
-            Files.deleteIfExists(temp);
+        } catch (IOException e) {
+            PluginRuntimeException failure = new PluginRuntimeException(PluginRuntimeErrorCode.ENABLED_FILE_WRITE_FAILED, e);
+            if (temp != null) {
+                try {
+                    Files.deleteIfExists(temp);
+                } catch (IOException cleanup) {
+                    failure.addSuppressed(cleanup);
+                }
+            }
+            throw failure;
         }
     }
+
 
     private PluginInstance requirePlugin(String id) {
         PluginInstance result = plugins.get(PluginManifest.validateId(id));
         if (result == null) {
-            throw new IllegalArgumentException("插件未安装: " + id);
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_NOT_INSTALLED, "插件未安装: " + id);
         }
         return result;
     }
 
     private void requireInitialized() {
         if (!initialized) {
-            throw new IllegalStateException("请先initialize");
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.RUNTIME_NOT_INITIALIZED);
         }
     }
 
     private void requireScanned() {
         requireInitialized();
         if (!scanned) {
-            throw new IllegalStateException("请先loadAll");
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.RUNTIME_NOT_SCANNED);
         }
     }
 
     private void requireOperational() {
         requireScanned();
         if (startupPending || !startupHandled) {
-            throw new IllegalStateException("请先完成startEnabled或prepareStartup/activatePrepared");
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.STARTUP_NOT_COMPLETED);
         }
         if (installer.isBroken()) {
-            throw new IllegalStateException("Weaver已损坏，请重启宿主");
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.WEAVER_BROKEN);
         }
     }
 
+
     private <T> T manage(Operation<T> operation) {
         if (CallbackGate.inCallback() || managementLock.isHeldByCurrentThread()) {
-            throw new IllegalStateException("禁止在插件回调或生命周期中同步管理插件");
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.REENTRANT_MANAGEMENT);
         }
         managementLock.lock();
         try {
             if (closed) {
-                throw new IllegalStateException("Runtime已关闭");
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.RUNTIME_CLOSED);
             }
             if (installer.isBroken()) {
-                throw new IllegalStateException("Weaver回滚失败，请重启宿主");
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.WEAVER_BROKEN);
             }
             return operation.run();
         } catch (RuntimeException e) {
             throw e;
-        } catch (Exception | LinkageError e) {
-            throw new IllegalStateException("插件运行时操作失败: " + describe(e), e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.OPERATION_INTERRUPTED, e);
+        } catch (IOException e) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_STORAGE_FAILED, e);
+        } catch (LinkageError | Exception e) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_OPERATION_FAILED, e);
         } finally {
             managementLock.unlock();
         }
+    }
+    /**
+     * 包装插件操作异常，保留已有的结构化异常类型。
+     *
+     * @param errorCode 默认操作错误码
+     * @param failure 原始异常
+     * @return 包装后的异常
+     */
+    private static RuntimeException wrapOperationFailure(PluginRuntimeErrorCode errorCode, Throwable failure) {
+        if (failure instanceof PluginRuntimeException exception) {
+            return exception;
+        }
+        if (failure instanceof QypPackageException exception) {
+            return exception;
+        }
+        if (failure instanceof WeaverException exception) {
+            return exception;
+        }
+        if (failure instanceof InterruptedException) {
+            Thread.currentThread().interrupt();
+            return new PluginRuntimeException(PluginRuntimeErrorCode.OPERATION_INTERRUPTED, failure);
+        }
+        return new PluginRuntimeException(errorCode, failure);
     }
 
     private static Throwable append(Throwable first, Throwable next) {
@@ -786,8 +940,26 @@ public final class PluginRuntime implements AutoCloseable {
         return first;
     }
 
+    /**
+     * 获取适合持久化及对外展示的插件异常信息。
+     *
+     * @param e 原始异常
+     * @return 安全的异常描述
+     */
     private static String describe(Throwable e) {
-        return e.getClass().getSimpleName() + ": " + e.getMessage();
+        if (e instanceof PluginRuntimeException exception) {
+            return exception.getErrorCode().getMessage();
+        }
+        if (e instanceof WeaverException exception) {
+            return exception.getErrorCode().getMessage();
+        }
+        if (e instanceof QypPackageException exception) {
+            return exception.getCode().getMessage();
+        }
+        if (e instanceof InterruptedException) {
+            return PluginRuntimeErrorCode.OPERATION_INTERRUPTED.getMessage();
+        }
+        return "插件运行异常";
     }
 
     private static PluginInfo info(PluginInstance i) {
@@ -796,6 +968,7 @@ public final class PluginRuntime implements AutoCloseable {
 
     /**
      * 导入指定插件的独立解密密钥。
+     *
      * @param pluginId 插件ID
      * @param keyId 解密密钥ID
      * @param cryptoVersion 加密协议版本
@@ -805,13 +978,19 @@ public final class PluginRuntime implements AutoCloseable {
         manage(() -> {
             requireInitialized();
             var key = keyCodec.decodeEncryptionKey(encoded, cryptoVersion);
-            keyStorage.register(pluginId, keyId, key);
+            try {
+                keyStorage.register(pluginId, keyId, key);
+            } catch (IOException e) {
+                throw new PluginRuntimeException(
+                        PluginRuntimeErrorCode.ENCRYPTION_KEY_STORE_FAILED, e);
+            }
             return null;
         });
     }
 
     /**
      * 导入指定插件的可信签名公钥。
+     *
      * @param pluginId 插件ID
      * @param keyId 签名密钥ID
      * @param cryptoVersion 签名协议版本
@@ -821,7 +1000,11 @@ public final class PluginRuntime implements AutoCloseable {
         manage(() -> {
             requireInitialized();
             var publicKey = keyCodec.decodePublicKey(encoded, cryptoVersion);
-            trustStorage.register(pluginId, keyId, cryptoVersion, publicKey);
+            try {
+                trustStorage.register(pluginId, keyId, cryptoVersion, publicKey);
+            } catch (IOException e) {
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.TRUSTED_KEY_STORE_FAILED, e);
+            }
             return null;
         });
     }

@@ -8,7 +8,9 @@ import com.zeeyeh.quyvera.plugin.pkg.validation.QypEntryValidator;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.zip.CRC32;
@@ -37,13 +39,15 @@ public final class QypArchiveWriter {
             temporaryFile = Files.createTempFile(target.getParent(), ".qyp-build-", ".tmp");
             writeEntries(temporaryFile, archive);
             if (Files.size(temporaryFile) > QypConstants.MAX_PACKAGE_SIZE) {
-                throw new QypPackageException(
-                        QypErrorCode.PACKAGE_TOO_LARGE, "生成的插件分发包超过大小限制"
-                );
+                throw new QypPackageException(QypErrorCode.PACKAGE_TOO_LARGE);
             }
-            Files.move(temporaryFile, target);
+            try {
+                Files.move(temporaryFile, target);
+            } catch (FileAlreadyExistsException e) {
+                throw new QypPackageException(QypErrorCode.PACKAGE_OUTPUT_ALREADY_EXISTS, e);
+            }
         } catch (IOException e) {
-            throw new QypPackageException(QypErrorCode.IO_ERROR, "写入插件分发包失败", e);
+            throw new QypPackageException(QypErrorCode.PACKAGE_WRITE_FAILED, e);
         } finally {
             deleteTemporaryFile(temporaryFile);
         }
@@ -81,7 +85,7 @@ public final class QypArchiveWriter {
             QypEntryValidator.validateSize(name, data.length);
             totalSize += data.length;
             if (totalSize > QypConstants.MAX_EXPANDED_SIZE) {
-                throw new QypPackageException(QypErrorCode.PACKAGE_TOO_LARGE, "归档数据总量超过限制");
+                throw new QypPackageException(QypErrorCode.ARCHIVE_EXPANDED_SIZE_EXCEEDED);
             }
         }
     }
@@ -89,10 +93,10 @@ public final class QypArchiveWriter {
     private void validateOutputFile(Path file) {
         String name = file.getFileName().toString();
         if (!name.endsWith(QypConstants.FILE_EXTENSION)) {
-            throw new QypPackageException(QypErrorCode.INVALID_PACKAGE, "输出文件必须使用.qyp扩展名");
+            throw new QypPackageException(QypErrorCode.PACKAGE_EXTENSION_INVALID);
         }
-        if (Files.exists(file)) {
-            throw new QypPackageException(QypErrorCode.IO_ERROR, "目标插件分发包已经存在：" + file);
+        if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+            throw new QypPackageException(QypErrorCode.PACKAGE_OUTPUT_ALREADY_EXISTS, "目标插件分发包已经存在: " + file);
         }
     }
 
@@ -102,8 +106,8 @@ public final class QypArchiveWriter {
         }
         try {
             Files.deleteIfExists(file);
-        } catch (IOException e) {
-            LOGGER.log(System.Logger.Level.WARNING, "清理临时插件分发包失败：" + file, e);
+        } catch (IOException | SecurityException e) {
+            LOGGER.log(System.Logger.Level.WARNING, "清理临时插件分发包失败", e);
         }
     }
 }

@@ -46,7 +46,7 @@ public final class AesGcmEncryptionStrategy implements EncryptionStrategy {
             generator.init(KEY_BITS, secureRandom);
             return generator.generateKey();
         } catch (GeneralSecurityException e) {
-            throw new QypPackageException(QypErrorCode.INVALID_KEY, "生成插件加密密钥失败", e);
+            throw new QypPackageException(QypErrorCode.ENCRYPTION_KEY_GENERATION_FAILED, e);
         }
     }
 
@@ -79,16 +79,16 @@ public final class AesGcmEncryptionStrategy implements EncryptionStrategy {
             Cipher cipher = createCipher(Cipher.DECRYPT_MODE, key, nonce);
             return cipher.doFinal(ciphertext, NONCE_BYTES, ciphertext.length - NONCE_BYTES);
         } catch (AEADBadTagException e) {
-            throw new QypPackageException(QypErrorCode.DECRYPTION_FAILED, "插件认证失败，密钥错误或插件已损坏", e);
+            throw new QypPackageException(QypErrorCode.PAYLOAD_AUTHENTICATION_FAILED, e);
         } catch (GeneralSecurityException e) {
-            throw new QypPackageException(QypErrorCode.DECRYPTION_FAILED, "插件认证失败", e);
+            throw new QypPackageException(QypErrorCode.DECRYPTION_FAILED, e);
         }
     }
 
     @Override
     public SecretKey decodeKey(byte[] encoded) {
         if (encoded == null || encoded.length != KEY_BYTES) {
-            throw new QypPackageException(QypErrorCode.INVALID_KEY, "插件加密密钥编码不正确");
+            throw new QypPackageException(QypErrorCode.ENCRYPTION_KEY_LENGTH_INVALID);
         }
         return new SecretKeySpec(encoded, KEY_ALGORITHM);
     }
@@ -101,13 +101,19 @@ public final class AesGcmEncryptionStrategy implements EncryptionStrategy {
     }
 
     private void validateKey(SecretKey key) {
-        if (key == null || !KEY_ALGORITHM.equalsIgnoreCase(key.getAlgorithm())) {
-            throw new QypPackageException(QypErrorCode.INVALID_KEY, "无效的插件加密密钥");
+        if (key == null) {
+            throw new QypPackageException(QypErrorCode.INVALID_KEY);
+        }
+        if (!KEY_ALGORITHM.equalsIgnoreCase(key.getAlgorithm())) {
+            throw new QypPackageException(QypErrorCode.ENCRYPTION_KEY_ALGORITHM_INVALID);
         }
         byte[] encoded = key.getEncoded();
         try {
-            if (encoded == null || encoded.length != KEY_BYTES) {
-                throw new QypPackageException(QypErrorCode.INVALID_KEY, "插件加密密钥长度不正确");
+            if (encoded == null) {
+                throw new QypPackageException(QypErrorCode.KEY_EXPORT_UNSUPPORTED);
+            }
+            if (encoded.length != KEY_BYTES) {
+                throw new QypPackageException(QypErrorCode.ENCRYPTION_KEY_LENGTH_INVALID);
             }
         } finally {
             if (encoded != null) {
@@ -118,30 +124,21 @@ public final class AesGcmEncryptionStrategy implements EncryptionStrategy {
 
     private void validatePlaintext(byte[] plaintext) {
         if (plaintext.length == 0) {
-            throw new QypPackageException(
-                    QypErrorCode.INVALID_PACKAGE, "插件载荷不能为空"
-            );
+            throw new QypPackageException(QypErrorCode.PLAINTEXT_EMPTY);
         }
-
         if (plaintext.length > QypConstants.MAX_JAR_SIZE) {
-            throw new QypPackageException(
-                    QypErrorCode.PACKAGE_TOO_LARGE, "插件载荷超过允许的大小"
-            );
+            throw new QypPackageException(QypErrorCode.PLAINTEXT_SIZE_EXCEEDED);
         }
     }
 
     private void validateCiphertext(byte[] ciphertext) {
         if (ciphertext.length <= NONCE_BYTES + TAG_BYTES) {
-            throw new QypPackageException(
-                    QypErrorCode.INVALID_PACKAGE, "加密载荷长度不正确"
-            );
+            throw new QypPackageException(QypErrorCode.CIPHERTEXT_LENGTH_INVALID);
         }
-
-        long maximumSize = QypConstants.MAX_JAR_SIZE + NONCE_BYTES + TAG_BYTES;
+        long maximumSize =
+                QypConstants.MAX_JAR_SIZE + NONCE_BYTES + TAG_BYTES;
         if (ciphertext.length > maximumSize) {
-            throw new QypPackageException(
-                    QypErrorCode.PACKAGE_TOO_LARGE, "加密载荷超过允许的大小"
-            );
+            throw new QypPackageException(QypErrorCode.CIPHERTEXT_SIZE_EXCEEDED);
         }
     }
 }

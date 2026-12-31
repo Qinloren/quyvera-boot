@@ -1,5 +1,8 @@
 package com.zeeyeh.quyvera.plugin.runtime.lifecycle;
 
+import com.zeeyeh.quyvera.plugin.runtime.exception.PluginRuntimeErrorCode;
+import com.zeeyeh.quyvera.plugin.runtime.exception.PluginRuntimeException;
+
 import java.time.Duration;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
@@ -61,7 +64,7 @@ public final class CallbackGate {
 
     public void pauseAndDrain(Duration timeout) throws InterruptedException {
         if (inCallback()) {
-            throw new IllegalStateException("不能从插件回调中同步等待插件卸载");
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.REENTRANT_MANAGEMENT);
         }
         lock.lockInterruptibly();
         try {
@@ -69,7 +72,7 @@ public final class CallbackGate {
             long nanos = timeout.toNanos();
             while (active > 0) {
                 if (nanos <= 0) {
-                    throw new IllegalStateException("等待插件回调退出超时，未释放类加载器");
+                    throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_CALLBACK_TIMEOUT);
                 }
                 nanos = idle.awaitNanos(nanos);
             }

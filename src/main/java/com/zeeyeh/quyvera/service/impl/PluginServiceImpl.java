@@ -9,6 +9,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import com.zeeyeh.quyvera.audit.PluginOperationAuditor;
 import com.zeeyeh.quyvera.convert.PluginConvert;
 import com.zeeyeh.quyvera.exceptions.BusinessException;
 import com.zeeyeh.quyvera.mapper.PluginMapper;
@@ -16,6 +17,7 @@ import com.zeeyeh.quyvera.model.constant.ErrorCode;
 import com.zeeyeh.quyvera.model.domain.PageResult;
 import com.zeeyeh.quyvera.model.domain.Plugin;
 import com.zeeyeh.quyvera.model.dto.plugins.PluginPageQueryDto;
+import com.zeeyeh.quyvera.model.enums.PluginLogType;
 import com.zeeyeh.quyvera.model.enums.PluginStatus;
 import com.zeeyeh.quyvera.model.vo.PluginVo;
 import com.zeeyeh.quyvera.plugin.runtime.PluginRuntime;
@@ -54,6 +56,7 @@ public class PluginServiceImpl extends ServiceImpl<PluginMapper, Plugin> impleme
     private final Snowflake snowflake;
     private final PluginRuntime pluginRuntime;
     private final PluginConvert pluginConvert;
+    private final PluginOperationAuditor pluginOperationAuditor;
     private final Map<String, SFunction<Plugin, ?>> sortFields = Map.of(
             "createTime", Plugin::getCreateTime,
             "updateTime", Plugin::getUpdateTime,
@@ -61,15 +64,24 @@ public class PluginServiceImpl extends ServiceImpl<PluginMapper, Plugin> impleme
             "pluginId", Plugin::getPluginId
     );
 
-    public PluginServiceImpl(Snowflake snowflake, PluginRuntime pluginRuntime, PluginConvert pluginConvert) {
+    public PluginServiceImpl(Snowflake snowflake, PluginRuntime pluginRuntime, PluginConvert pluginConvert, PluginOperationAuditor pluginOperationAuditor) {
         this.snowflake = snowflake;
         this.pluginRuntime = pluginRuntime;
         this.pluginConvert = pluginConvert;
+        this.pluginOperationAuditor = pluginOperationAuditor;
     }
 
     @Override
     public PluginVo install(Long operatorId, MultipartFile file) {
-        BusinessAsserts.check(operatorId == null || operatorId <= 0, ErrorCode.PLUGIN_ILLEGAL_OPERATOR_ID);
+        PluginOperationAuditor.OperationContext context = createAuditContext(PluginLogType.INSTALL, operatorId, null, "安装插件");
+        return pluginOperationAuditor.execute(context, () -> installInternal(operatorId, file, context));
+    }
+
+    /**
+     * 执行实际安装操作。
+     */
+    private PluginVo installInternal(Long operatorId, MultipartFile file, PluginOperationAuditor.OperationContext context) {
+        validateOperatorId(operatorId);
         validatePackage(file);
         synchronized (managementLock) {
             Path temporaryFile = null;
@@ -77,6 +89,8 @@ public class PluginServiceImpl extends ServiceImpl<PluginMapper, Plugin> impleme
                 temporaryFile = Files.createTempFile("quyvera-plugin-", QYP_EXTENSION);
                 copyPackage(file, temporaryFile);
                 PluginRuntime.PluginInfo pluginInfo = pluginRuntime.install(temporaryFile);
+                context.setPluginId(pluginInfo.pluginMeta().id());
+                context.setPluginVersion(pluginInfo.pluginMeta().version());
                 Plugin plugin = persistInfo(pluginInfo, operatorId);
                 return pluginConvert.toVo(plugin);
             } catch (IOException e) {
@@ -88,52 +102,57 @@ public class PluginServiceImpl extends ServiceImpl<PluginMapper, Plugin> impleme
     }
 
     @Override
-    public void registerEncryptionKey(String pluginId, String keyId, int cryptoVersion, String encoded) {
-        BusinessAsserts.check(pluginId == null || !PLUGIN_ID_PATTERN.matcher(pluginId).matches(), ErrorCode.PLUGIN_ILLEGAL_PLUGIN_ID);
-        validateKeyArguments(keyId, cryptoVersion, encoded);
-        synchronized (managementLock) {
+    public void registerEncryptionKey(Long operatorId, String pluginId, String keyId, int cryptoVersion, String encoded) {
+        executeAuditedOperation(operatorId, pluginId, PluginLogType.KEY_IMPORT, "导入插件解密密钥", () -> {
+            validateKeyArguments(keyId, cryptoVersion, encoded);
             pluginRuntime.registerEncryptionKey(pluginId, keyId, cryptoVersion, encoded.trim());
-        }
-    }
-
-    @Override
-    public void registerTrustedKey(String pluginId, String keyId, int cryptoVersion, String encoded) {
-        BusinessAsserts.check(pluginId == null || !PLUGIN_ID_PATTERN.matcher(pluginId).matches(), ErrorCode.PLUGIN_ILLEGAL_PLUGIN_ID);
-        validateKeyArguments(keyId, cryptoVersion, encoded);
-        synchronized (managementLock) {
-            pluginRuntime.registerTrustedKey(pluginId, keyId, cryptoVersion, encoded.trim());
-        }
-    }
-
-    @Override
-    public void enable(String pluginId) {
-        executeOperation(pluginId, () -> pluginRuntime.enable(pluginId));
-    }
-
-    @Override
-    public void disable(String pluginId) {
-        executeOperation(pluginId, () -> pluginRuntime.disable(pluginId));
-    }
-
-    @Override
-    public void reload(String pluginId) {
-        executeOperation(pluginId, () -> {
-            pluginRuntime.disable(pluginId);
-            pluginRuntime.enable(pluginId);
         });
     }
 
     @Override
-    public void uninstall(String pluginId) {
-        executeOperation(pluginId, () -> pluginRuntime.uninstall(pluginId));
+    public void registerTrustedKey(Long operatorId, String pluginId, String keyId, int cryptoVersion, String encoded) {
+        executeAuditedOperation(operatorId, pluginId, PluginLogType.TRUST_IMPORT, "导入插件可信签名公钥", () -> {
+            validateKeyArguments(keyId, cryptoVersion, encoded);
+            pluginRuntime.registerTrustedKey(pluginId, keyId, cryptoVersion, encoded.trim());
+        });
+    }
+
+    @Override
+    public void enable(Long operatorId, String pluginId) {
+        executeAuditedOperation(
+                operatorId,
+                pluginId,
+                PluginLogType.ENABLE,
+                "启用插件", () -> executeOperation(pluginId, () -> pluginRuntime.enable(pluginId)));
+    }
+
+    @Override
+    public void disable(Long operatorId, String pluginId) {
+        executeAuditedOperation(operatorId, pluginId, PluginLogType.DISABLE, "禁用插件",
+                () -> executeOperation(pluginId, () -> pluginRuntime.disable(pluginId)));
+    }
+
+    @Override
+    public void reload(Long operatorId, String pluginId) {
+        executeAuditedOperation(operatorId, pluginId, PluginLogType.RELOAD, "重新加载插件", () -> executeOperation(pluginId, () -> {
+                    pluginRuntime.disable(pluginId);
+                    pluginRuntime.enable(pluginId);
+                }));
+    }
+
+    @Override
+    public void uninstall(Long operatorId, String pluginId) {
+        executeAuditedOperation(
+                operatorId,
+                pluginId,
+                PluginLogType.UNINSTALL,
+                "卸载插件", () -> executeOperation(pluginId, () -> pluginRuntime.uninstall(pluginId)));
     }
 
     @Override
     public Plugin getByPluginId(String pluginId) {
-        BusinessAsserts.check(pluginId == null || !PLUGIN_ID_PATTERN.matcher(pluginId).matches(), ErrorCode.PLUGIN_ILLEGAL_PLUGIN_ID);
-        return this.lambdaQuery()
-                .eq(Plugin::getPluginId, pluginId)
-                .one();
+        validatePluginId(pluginId);
+        return this.lambdaQuery().eq(Plugin::getPluginId, pluginId).one();
     }
 
     @Override
@@ -148,8 +167,7 @@ public class PluginServiceImpl extends ServiceImpl<PluginMapper, Plugin> impleme
         Page<Plugin> pluginPage = new Page<>(dto.getPageNumber(), dto.getPageSize());
         LambdaQueryWrapper<Plugin> queryChainWrapper = new LambdaQueryWrapper<>();
         SortQuery.applySort(queryChainWrapper, dto.getSort(), dto.getOrder(), sortFields);
-        queryChainWrapper
-                .eq(StrUtil.isNotBlank(dto.getPluginId()), Plugin::getPluginId, dto.getPluginId())
+        queryChainWrapper.eq(StrUtil.isNotBlank(dto.getPluginId()), Plugin::getPluginId, dto.getPluginId())
                 .like(StrUtil.isNotBlank(dto.getName()), Plugin::getName, dto.getName())
                 .eq(dto.getStatus() != null, Plugin::getStatus, dto.getStatus())
                 .eq(dto.getInstalled() != null, Plugin::getInstalled, dto.getInstalled())
@@ -172,28 +190,42 @@ public class PluginServiceImpl extends ServiceImpl<PluginMapper, Plugin> impleme
 
     @Override
     public boolean isInstalled(String pluginId) {
-        BusinessAsserts.check(pluginId == null || !PLUGIN_ID_PATTERN.matcher(pluginId).matches(), ErrorCode.PLUGIN_ILLEGAL_PLUGIN_ID);
+        validatePluginId(pluginId);
         return pluginRuntime.getPlugin(pluginId).isPresent();
     }
 
     @Override
     public boolean isEnabled(String pluginId) {
-        BusinessAsserts.check(pluginId == null || !PLUGIN_ID_PATTERN.matcher(pluginId).matches(), ErrorCode.PLUGIN_ILLEGAL_PLUGIN_ID);
+        validatePluginId(pluginId);
         return pluginRuntime.getPlugin(pluginId)
                 .map(info -> info.state() == PluginState.ENABLED)
                 .orElse(false);
     }
 
     @Override
-    public void synchronize(String pluginId) {
-        BusinessAsserts.check(pluginId == null || !PLUGIN_ID_PATTERN.matcher(pluginId).matches(), ErrorCode.PLUGIN_ILLEGAL_PLUGIN_ID);
-        synchronized (managementLock) {
-            synchronizeInternal(pluginId);
-        }
+    public void synchronize(Long operatorId, String pluginId) {
+        executeAuditedOperation(operatorId, pluginId, PluginLogType.SYNCHRONIZE, "同步插件状态", () -> synchronizeInternal(pluginId));
+    }
+
+    @Override
+    public void synchronize(Long operatorId) {
+        PluginOperationAuditor.OperationContext context = createAuditContext(PluginLogType.SYNCHRONIZE, operatorId, null, "同步全部插件状态");
+        pluginOperationAuditor.execute(context, () -> {
+            validateOperatorId(operatorId);
+            synchronizeAllInternal();
+        });
     }
 
     @Override
     public void synchronize() {
+        PluginOperationAuditor.OperationContext context = createAuditContext(PluginLogType.SYNCHRONIZE, null, null, "宿主启动自动同步插件状态");
+        pluginOperationAuditor.execute(context, this::synchronizeAllInternal);
+    }
+
+    /**
+     * 同步全部插件的实际运行状态。
+     */
+    private void synchronizeAllInternal() {
         synchronized (managementLock) {
             List<PluginRuntime.PluginInfo> runtimePlugins = pluginRuntime.listPlugins();
             Set<String> installedIds = new HashSet<>();
@@ -212,8 +244,45 @@ public class PluginServiceImpl extends ServiceImpl<PluginMapper, Plugin> impleme
         }
     }
 
+    /**
+     * 创建审计上下文，非法参数不写入受约束的日志字段。
+     */
+    private PluginOperationAuditor.OperationContext createAuditContext(PluginLogType type, Long operatorId, String pluginId, String operationName) {
+        Long auditOperatorId = operatorId != null && operatorId > 0 ? operatorId : null;
+        String auditPluginId = isValidPluginId(pluginId) ? pluginId : null;
+        return new PluginOperationAuditor.OperationContext(type, auditOperatorId, auditPluginId, operationName);
+    }
+
+    /**
+     * 串行执行指定插件的管理操作并记录审计日志。
+     * 本方法不要求插件已安装，以支持密钥导入和状态同步。
+     */
+    private void executeAuditedOperation(Long operatorId, String pluginId, PluginLogType type, String operationName, Runnable operation) {
+        PluginOperationAuditor.OperationContext context = createAuditContext(type, operatorId, pluginId, operationName);
+        pluginOperationAuditor.execute(context, () -> {
+            validateOperatorId(operatorId);
+            validatePluginId(pluginId);
+            synchronized (managementLock) {
+                pluginRuntime.getPlugin(pluginId).ifPresent(info -> context.setPluginVersion(info.pluginMeta().version()));
+                operation.run();
+            }
+        });
+    }
+
+    private void validateOperatorId(Long operatorId) {
+        BusinessAsserts.check(operatorId == null || operatorId <= 0, ErrorCode.PLUGIN_ILLEGAL_OPERATOR_ID);
+    }
+
+    private boolean isValidPluginId(String pluginId) {
+        return pluginId != null && PLUGIN_ID_PATTERN.matcher(pluginId).matches();
+    }
+
+    private void validatePluginId(String pluginId) {
+        BusinessAsserts.check(!isValidPluginId(pluginId), ErrorCode.PLUGIN_ILLEGAL_PLUGIN_ID);
+    }
+
     private void validateKeyArguments(String keyId, int cryptoVersion, String encoded) {
-        BusinessAsserts.check(keyId == null || !PLUGIN_ID_PATTERN.matcher(keyId).matches(), ErrorCode.PLUGIN_ILLEGAL_KEY_ID);
+        BusinessAsserts.check(!isValidPluginId(keyId), ErrorCode.PLUGIN_ILLEGAL_KEY_ID);
         BusinessAsserts.check(cryptoVersion <= 0, ErrorCode.PLUGIN_ILLEGAL_KEY_ID);
         BusinessAsserts.check(encoded == null || encoded.isBlank() || encoded.length() > 16 * 1024, ErrorCode.PLUGIN_ILLEGAL_KEY_ID);
     }
@@ -239,6 +308,8 @@ public class PluginServiceImpl extends ServiceImpl<PluginMapper, Plugin> impleme
             long totalSize = IoUtil.copy(inputStream, output, COPY_BUFFER_SIZE, MAX_PACKAGE_SIZE + 1, null);
             BusinessAsserts.check(totalSize > MAX_PACKAGE_SIZE, ErrorCode.PLUGIN_SIZE_EXCEEDS_LIMIT);
             BusinessAsserts.check(totalSize == 0, ErrorCode.PLUGIN_SIZE_NULL);
+        } catch (IORuntimeException e) {
+            throw new IOException("插件分发包复制失败", e);
         }
     }
 
@@ -307,21 +378,21 @@ public class PluginServiceImpl extends ServiceImpl<PluginMapper, Plugin> impleme
      * @param operation 执行逻辑
      */
     private void executeOperation(String pluginId, Runnable operation) {
-        BusinessAsserts.check(pluginId == null || !PLUGIN_ID_PATTERN.matcher(pluginId).matches(), ErrorCode.PLUGIN_ILLEGAL_PLUGIN_ID);
-        synchronized (managementLock) {
-            BusinessAsserts.check(!this.isInstalled(pluginId), ErrorCode.PLUGIN_NOT_INSTALLED);
+        // 由 executeAuditedOperation 持有 managementLock。
+        BusinessAsserts.check(!this.isInstalled(pluginId), ErrorCode.PLUGIN_NOT_INSTALLED);
+        try {
+            operation.run();
+        } catch (RuntimeException | LinkageError failure) {
             try {
-                operation.run();
-            } catch (RuntimeException | LinkageError failure) {
-                try {
-                    synchronizeInternal(pluginId);
-                } catch (RuntimeException syncFailure) {
+                synchronizeInternal(pluginId);
+            } catch (RuntimeException | LinkageError syncFailure) {
+                if (failure != syncFailure) {
                     failure.addSuppressed(syncFailure);
                 }
-                throw failure;
             }
-            synchronizeInternal(pluginId);
+            throw failure;
         }
+        synchronizeInternal(pluginId);
     }
 
     /**

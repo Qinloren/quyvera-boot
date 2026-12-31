@@ -4,6 +4,8 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONException;
 import com.alibaba.fastjson2.JSONWriter;
 import com.zeeyeh.quyvera.plugin.runtime.constant.PluginStorageConstants;
+import com.zeeyeh.quyvera.plugin.runtime.exception.PluginRuntimeErrorCode;
+import com.zeeyeh.quyvera.plugin.runtime.exception.PluginRuntimeException;
 import com.zeeyeh.quyvera.plugin.runtime.util.StorageFileUtil;
 
 import java.io.IOException;
@@ -60,7 +62,7 @@ public final class PluginStorageRegistry {
     public synchronized void register(PluginStorageEntry entry) throws IOException {
         Objects.requireNonNull(entry, "插件存储记录不能为空");
         if (entries.containsKey(entry.pluginId())) {
-            throw new IllegalStateException("插件存储记录已经存在：" + entry.pluginId());
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.REGISTRY_ENTRY_ALREADY_EXISTS, "插件存储记录已经存在: " + entry.pluginId());
         }
         Map<String, PluginStorageEntry> updated = new LinkedHashMap<>(entries);
         updated.put(entry.pluginId(), entry);
@@ -75,7 +77,7 @@ public final class PluginStorageRegistry {
         Objects.requireNonNull(entry, "插件存储记录不能为空");
         PluginStorageEntry previous = entries.get(entry.pluginId());
         if (previous == null) {
-            throw new IllegalStateException("插件存储记录不存在：" + entry.pluginId());
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.STORAGE_ENTRY_NOT_FOUND, "插件存储记录不存在: " + entry.pluginId());
         }
         Map<String, PluginStorageEntry> updated = new LinkedHashMap<>(entries);
         updated.put(entry.pluginId(), entry);
@@ -105,51 +107,64 @@ public final class PluginStorageRegistry {
         entries = load();
     }
 
+
     private Map<String, PluginStorageEntry> load() throws IOException {
         if (Files.notExists(registryFile, LinkOption.NOFOLLOW_LINKS)) {
             return Map.of();
         }
-        byte[] data = StorageFileUtil.readBytes(registryFile, PluginStorageConstants.MAX_REGISTRY_SIZE);
+        if (!Files.isRegularFile(registryFile, LinkOption.NOFOLLOW_LINKS)) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.REGISTRY_FILE_INVALID);
+        }
+        if (Files.size(registryFile) > PluginStorageConstants.MAX_REGISTRY_SIZE) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.REGISTRY_SIZE_EXCEEDED);
+        }
+        byte[] data;
+        try {
+            data = StorageFileUtil.readBytes(registryFile, PluginStorageConstants.MAX_REGISTRY_SIZE);
+        } catch (IOException e) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.REGISTRY_READ_FAILED, e);
+        }
+        List<PluginStorageEntry> records;
         try {
             String json = new String(data, StandardCharsets.UTF_8);
-            List<PluginStorageEntry> records = JSON.parseArray(json, PluginStorageEntry.class);
-            return createIndex(records);
+            records = JSON.parseArray(json, PluginStorageEntry.class);
         } catch (JSONException | IllegalArgumentException e) {
-            throw new IOException("插件存储注册表解析失败", e);
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.REGISTRY_CONTENT_INVALID, e);
         }
+        return createIndex(records);
     }
 
-    private Map<String, PluginStorageEntry> createIndex(List<PluginStorageEntry> records) throws IOException {
-        if (records == null || records.size() > PluginStorageConstants.MAX_REGISTRY_ENTRIES) {
-            throw new IOException("插件存储注册表记录数量不合法");
+
+    private Map<String, PluginStorageEntry> createIndex(List<PluginStorageEntry> records) {
+        if (records == null) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.REGISTRY_CONTENT_INVALID);
+        }
+        if (records.size() > PluginStorageConstants.MAX_REGISTRY_ENTRIES) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.REGISTRY_ENTRY_COUNT_EXCEEDED);
         }
         Map<String, PluginStorageEntry> index = new LinkedHashMap<>();
         for (PluginStorageEntry entry : records) {
             if (entry == null) {
-                throw new IOException("插件存储记录不能为空");
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.REGISTRY_ENTRY_NULL);
             }
             if (index.putIfAbsent(entry.pluginId(), entry) != null) {
-                throw new IOException("插件存储注册表存在重复插件ID：" + entry.pluginId());
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.REGISTRY_DUPLICATE_PLUGIN_ID, "插件注册表存在重复插件ID: " + entry.pluginId());
             }
         }
         validatePackageIdentities(index);
         return Map.copyOf(index);
     }
 
-    private void validatePackageIdentities(Map<String, PluginStorageEntry> records) throws IOException {
-        long distinctCount = records.values()
-                .stream()
-                .map(PluginStorageEntry::packageId)
-                .distinct()
-                .count();
+    private void validatePackageIdentities(Map<String, PluginStorageEntry> records) {
+        long distinctCount = records.values().stream().map(PluginStorageEntry::packageId).distinct().count();
         if (distinctCount != records.size()) {
-            throw new IOException("插件存储注册表存在重复包存储标识");
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.REGISTRY_DUPLICATE_PACKAGE_ID);
         }
     }
 
     private void commit(Map<String, PluginStorageEntry> updated) throws IOException {
         if (updated.size() > PluginStorageConstants.MAX_REGISTRY_ENTRIES) {
-            throw new IOException("插件存储记录数量超过限制");
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.REGISTRY_ENTRY_COUNT_EXCEEDED);
         }
         validatePackageIdentities(updated);
         List<PluginStorageEntry> records = updated.values()
@@ -158,7 +173,7 @@ public final class PluginStorageRegistry {
                 .toList();
         byte[] data = JSON.toJSONBytes(records, JSONWriter.Feature.PrettyFormat);
         if (data.length > PluginStorageConstants.MAX_REGISTRY_SIZE) {
-            throw new IOException("插件存储注册表大小超过限制");
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.REGISTRY_SIZE_EXCEEDED);
         }
         StorageFileUtil.writeAtomically(registryFile, data);
         entries = Map.copyOf(updated);

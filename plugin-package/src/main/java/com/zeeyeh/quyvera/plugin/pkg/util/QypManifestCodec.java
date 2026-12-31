@@ -37,7 +37,7 @@ public final class QypManifestCodec {
             validateSize(data);
             return data;
         } catch (JSONException e) {
-            throw new QypPackageException(QypErrorCode.INVALID_MANIFEST, "插件描述文件序列化失败", e);
+            throw new QypPackageException(QypErrorCode.MANIFEST_SERIALIZE_FAILED, e);
         }
     }
 
@@ -46,14 +46,15 @@ public final class QypManifestCodec {
      */
     public QypManifest decode(byte[] data) {
         validateSize(data);
+        QypManifest manifest;
         try {
             String json = decodeUtf8(data);
-            QypManifest manifest = JSON.parseObject(json, QypManifest.class);
-            validator.validate(manifest);
-            return manifest;
+            manifest = JSON.parseObject(json, QypManifest.class);
         } catch (JSONException | IllegalArgumentException e) {
-            throw new QypPackageException(QypErrorCode.INVALID_MANIFEST, "插件描述文件解析失败", e);
+            throw new QypPackageException(QypErrorCode.MANIFEST_PARSE_FAILED, e);
         }
+        validator.validate(manifest);
+        return manifest;
     }
 
     private String decodeUtf8(byte[] data) {
@@ -64,17 +65,16 @@ public final class QypManifestCodec {
                     .decode(ByteBuffer.wrap(data))
                     .toString();
         } catch (CharacterCodingException e) {
-            throw new QypPackageException(QypErrorCode.INVALID_MANIFEST, "描述文件必须使用合法的UTF-8编码", e);
+            throw new QypPackageException(QypErrorCode.MANIFEST_ENCODING_INVALID, e);
         }
     }
 
     private void validateSize(byte[] data) {
         if (data == null || data.length == 0) {
-            throw new QypPackageException(QypErrorCode.INVALID_MANIFEST, "插件描述文件不能为空");
+            throw new QypPackageException(QypErrorCode.MANIFEST_EMPTY);
         }
-
         if (data.length > QypConstants.MAX_MANIFEST_SIZE) {
-            throw new QypPackageException(QypErrorCode.PACKAGE_TOO_LARGE, "插件描述文件大小超过限制");
+            throw new QypPackageException(QypErrorCode.MANIFEST_SIZE_EXCEEDED);
         }
     }
 }

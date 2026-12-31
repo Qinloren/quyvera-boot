@@ -1,5 +1,7 @@
 package com.zeeyeh.quyvera.plugin.weaver.transformer;
 
+import com.zeeyeh.quyvera.plugin.weaver.exception.WeaverErrorCode;
+import com.zeeyeh.quyvera.plugin.weaver.exception.WeaverException;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
@@ -31,6 +33,7 @@ final class HierarchyClassWriter extends ClassWriter {
             (r.getAccess() & Opcodes.ACC_INTERFACE) != 0);
     }
 
+
     private Info info(String name) {
         Info known = cache.get(name);
         if (known != null) {
@@ -38,19 +41,25 @@ final class HierarchyClassWriter extends ClassWriter {
         }
         try (InputStream in = loader.getResourceAsStream(name + ".class")) {
             if (in == null) {
-                throw new IllegalStateException("无法解析类层级: " + name);
+                throw new WeaverException(WeaverErrorCode.HIERARCHY_CLASS_NOT_FOUND, "无法解析继承层级中的类: " + name);
             }
-            ClassReader reader = new ClassReader(in);
+            ClassReader reader;
+            try {
+                reader = new ClassReader(in);
+            } catch (IllegalArgumentException | IndexOutOfBoundsException e) {
+                throw new WeaverException(WeaverErrorCode.TARGET_CLASS_FORMAT_INVALID, "继承层级中的类字节码不合法: " + name, e);
+            }
             if (!reader.getClassName().equals(name)) {
-                throw new IllegalStateException("类资源名称不匹配: " + name);
+                throw new WeaverException(WeaverErrorCode.HIERARCHY_CLASS_NAME_MISMATCH, "类资源名称不匹配: " + name);
             }
             Info i = read(reader);
             cache.put(name, i);
             return i;
         } catch (IOException e) {
-            throw new IllegalStateException("读取类层级失败: " + name, e);
+            throw new WeaverException(WeaverErrorCode.HIERARCHY_CLASS_READ_FAILED, "读取类层级失败: " + name, e);
         }
     }
+
 
     private static boolean array(String name) {
         return name.startsWith("[");

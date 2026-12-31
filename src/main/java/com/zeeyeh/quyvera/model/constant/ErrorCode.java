@@ -92,6 +92,14 @@ public enum ErrorCode {
     PLUGIN_NOT_INSTALLED(39011, "插件未安装"),
     PLUGIN_UNLOAD_SYNC_FAILED(39012, "插件卸载状态同步失败"),
     PLUGIN_NOT_EXIST(39013, "插件不存在"),
+    PLUGIN_LOG_CREATE_FAILED(39014, "插件日志保存失败"),
+    PLUGIN_LOG_CREATE_EXCEED_LIMIT(39015, "插件日志保存数量超出限制"),
+    PLUGIN_LOG_BATCH_CREATE_FAILED(39016, "插件日志保存失败"),
+    PLUGIN_LOG_ILLEGAL_TRACE_ID(39017, "非法插件日志链路追踪Id"),
+    PLUGIN_LOG_ILLEGAL_TIME(39018, "非法插件日志清理时间"),
+    PLUGIN_LOG_METADATA_EXCEEDS_LIMIT(39019, "插件日志元数据超出限制"),
+    PLUGIN_LOG_NOT_EXIST(39020, "插件日志不存在"),
+    PLUGIN_LOG_ILLEGAL_ID(39021, "非法插件日志Id"),
     ;
     private final Integer code;
     private final String key;

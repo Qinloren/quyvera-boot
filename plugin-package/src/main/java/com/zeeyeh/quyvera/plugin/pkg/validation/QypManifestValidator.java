@@ -53,7 +53,7 @@ public final class QypManifestValidator {
      */
     public void validatePlugin(PluginMeta plugin) {
         if (plugin == null) {
-            throw invalid("插件元数据不能为空");
+            throw new QypPackageException(QypErrorCode.MANIFEST_PLUGIN_METADATA_INVALID, "插件元数据不能为空");
         }
         validateId(plugin.id(), "插件ID");
         requireText(plugin.name(), "插件名称", 128);
@@ -61,10 +61,10 @@ public final class QypManifestValidator {
         requireText(plugin.apiVersion(), "插件API版本", 64);
         requireText(plugin.mainClass(), "插件主类", 512);
         if (!CLASS_PATTERN.matcher(plugin.mainClass()).matches()) {
-            throw invalid("插件主类名称不合法");
+            throw new QypPackageException(QypErrorCode.MANIFEST_PLUGIN_METADATA_INVALID, "插件主类名称不合法");
         }
         if (plugin.description() != null && plugin.description().length() > 8192) {
-            throw invalid("插件描述过长");
+            throw new QypPackageException(QypErrorCode.MANIFEST_PLUGIN_METADATA_INVALID, "插件描述过长");
         }
         validateAuthors(plugin.authors());
     }
@@ -74,16 +74,15 @@ public final class QypManifestValidator {
      */
     private void validatePayload(QypPayload payload) {
         if (payload == null) {
-            throw invalid("插件加密载荷信息不能为空");
+            throw new QypPackageException(QypErrorCode.MANIFEST_PAYLOAD_INVALID, "插件加密载荷信息不能为空");
         }
         if (!QypConstants.PAYLOAD_FILE.equals(payload.file())) {
-            throw invalid("插件载荷文件名称不正确");
+            throw new QypPackageException(QypErrorCode.MANIFEST_PAYLOAD_INVALID, "插件载荷文件名称不正确");
         }
         validateId(payload.keyId(), "加密密钥ID");
         validateDigest(payload.sha256());
-
         if (payload.size() <= 0 || payload.size() > QypConstants.MAX_PAYLOAD_SIZE) {
-            throw invalid("插件加密载荷大小不合法");
+            throw new QypPackageException(QypErrorCode.MANIFEST_PAYLOAD_INVALID, "插件加密载荷大小不合法");
         }
         cryptoRegistry.getEncryption(payload.cryptoVersion());
     }
@@ -93,10 +92,10 @@ public final class QypManifestValidator {
      */
     private void validateSignature(QypSignature signature) {
         if (signature == null) {
-            throw invalid("插件签名信息不能为空");
+            throw new QypPackageException(QypErrorCode.MANIFEST_SIGNATURE_INVALID, "插件签名信息不能为空");
         }
         if (!QypConstants.SIGNATURE_FILE.equals(signature.file())) {
-            throw invalid("插件签名文件名称不正确");
+            throw new QypPackageException(QypErrorCode.MANIFEST_SIGNATURE_INVALID, "插件签名文件名称不正确");
         }
         validateId(signature.keyId(), "签名密钥ID");
         cryptoRegistry.getSignature(signature.cryptoVersion());
@@ -107,11 +106,11 @@ public final class QypManifestValidator {
      */
     private void validateResources(Map<String, String> resources) {
         if (resources == null) {
-            throw invalid("附加资源信息不能为空");
+            throw new QypPackageException(QypErrorCode.MANIFEST_RESOURCES_INVALID, "附加资源信息不能为空");
         }
         resources.forEach((name, digest) -> {
-            if (!QypEntryValidator.isResource(name)) {
-                throw invalid("不支持的附加资源：" + name);
+            if (name == null || !QypEntryValidator.isResource(name)) {
+                throw new QypPackageException(QypErrorCode.MANIFEST_RESOURCES_INVALID, "不支持的附加资源: " + name);
             }
             validateDigest(digest);
         });
@@ -119,28 +118,30 @@ public final class QypManifestValidator {
 
     private void validateAuthors(String[] authors) {
         if (authors == null || authors.length > 64) {
-            throw invalid("插件作者列表不合法");
+            throw new QypPackageException(QypErrorCode.MANIFEST_AUTHORS_INVALID);
         }
         for (String author : authors) {
-            requireText(author, "插件作者", 128);
+            if (author == null || author.isBlank() || author.length() > 128) {
+                throw new QypPackageException(QypErrorCode.MANIFEST_AUTHORS_INVALID, "插件作者为空或长度超出限制");
+            }
         }
     }
 
     private void validateDigest(String digest) {
         if (digest == null || !DIGEST_PATTERN.matcher(digest).matches()) {
-            throw invalid("文件摘要格式不正确");
+            throw new QypPackageException(QypErrorCode.MANIFEST_DIGEST_INVALID);
         }
     }
 
     public void validateId(String value, String field) {
         if (value == null || !ID_PATTERN.matcher(value).matches()) {
-            throw invalid(field + "格式不合法");
+            throw new QypPackageException(QypErrorCode.MANIFEST_ID_INVALID, field + "格式不合法");
         }
     }
 
     private void requireText(String value, String field, int maximumLength) {
         if (value == null || value.isBlank() || value.length() > maximumLength) {
-            throw invalid(field + "为空或长度超出限制");
+            throw new QypPackageException(QypErrorCode.MANIFEST_PLUGIN_METADATA_INVALID, field + "为空或长度超出限制");
         }
     }
 

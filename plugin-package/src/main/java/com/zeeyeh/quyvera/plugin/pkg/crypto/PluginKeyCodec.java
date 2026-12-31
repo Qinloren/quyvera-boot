@@ -33,7 +33,7 @@ public final class PluginKeyCodec {
         Objects.requireNonNull(key, "密钥不能为空");
         byte[] encoded = key.getEncoded();
         if (encoded == null || encoded.length == 0) {
-            throw new QypPackageException(QypErrorCode.INVALID_KEY, "当前密钥不支持导出");
+            throw new QypPackageException(QypErrorCode.KEY_EXPORT_UNSUPPORTED);
         }
         try {
             return Base64.getEncoder().encodeToString(encoded);
@@ -80,16 +80,12 @@ public final class PluginKeyCodec {
 
     private byte[] decode(String value) {
         if (value == null || value.isBlank()) {
-            throw new QypPackageException(
-                    QypErrorCode.INVALID_KEY, "密钥编码数据不能为空"
-            );
+            throw new QypPackageException(QypErrorCode.KEY_ENCODED_EMPTY);
         }
         try {
             return Base64.getDecoder().decode(value.strip());
         } catch (IllegalArgumentException e) {
-            throw new QypPackageException(
-                    QypErrorCode.INVALID_KEY, "密钥编码格式不正确", e
-            );
+            throw new QypPackageException(QypErrorCode.KEY_BASE64_INVALID, e);
         }
     }
 }

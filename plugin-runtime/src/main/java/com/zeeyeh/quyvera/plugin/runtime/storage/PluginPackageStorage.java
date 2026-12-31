@@ -4,6 +4,8 @@ import com.zeeyeh.quyvera.plugin.pkg.QypPackageManager;
 import com.zeeyeh.quyvera.plugin.pkg.constant.QypConstants;
 import com.zeeyeh.quyvera.plugin.pkg.model.QypManifest;
 import com.zeeyeh.quyvera.plugin.runtime.constant.PluginStorageConstants;
+import com.zeeyeh.quyvera.plugin.runtime.exception.PluginRuntimeErrorCode;
+import com.zeeyeh.quyvera.plugin.runtime.exception.PluginRuntimeException;
 import com.zeeyeh.quyvera.plugin.runtime.util.StorageFileUtil;
 
 import java.io.IOException;
@@ -45,8 +47,13 @@ public final class PluginPackageStorage {
             Path target = resolve(entry);
             Files.move(temporaryFile, target);
             return entry;
-        } finally {
-            Files.deleteIfExists(temporaryFile);
+        } catch (IOException | RuntimeException | Error failure) {
+            try {
+                Files.deleteIfExists(temporaryFile);
+            } catch (IOException | RuntimeException cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
         }
     }
 
@@ -84,30 +91,38 @@ public final class PluginPackageStorage {
     }
 
     private void validateSource(Path source) throws IOException {
-        if (source == null || !Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS)) {
-            throw new IOException("插件分发包不存在或不是普通文件");
+        Objects.requireNonNull(source, "插件分发包路径不能为空");
+        if (Files.notExists(source, LinkOption.NOFOLLOW_LINKS)) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_PACKAGE_SOURCE_NOT_FOUND);
+        }
+        if (!Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS)) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_PACKAGE_SOURCE_INVALID);
         }
         long size = Files.size(source);
-        if (size <= 0 || size > QypConstants.MAX_PACKAGE_SIZE) {
-            throw new IOException("插件分发包大小不合法");
+        if (size <= 0) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_PACKAGE_EMPTY);
+        }
+        if (size > QypConstants.MAX_PACKAGE_SIZE) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_PACKAGE_SIZE_EXCEEDED);
         }
     }
 
     private void copyPackage(Path source, Path target) throws IOException {
         byte[] buffer = new byte[PluginStorageConstants.COPY_BUFFER_SIZE];
         long totalSize = 0;
-        try (InputStream input = Files.newInputStream(source); OutputStream output = Files.newOutputStream(target)) {
+        try (InputStream input = Files.newInputStream(source);
+             OutputStream output = Files.newOutputStream(target)) {
             int length;
             while ((length = input.read(buffer)) != -1) {
                 totalSize += length;
                 if (totalSize > QypConstants.MAX_PACKAGE_SIZE) {
-                    throw new IOException("插件分发包超过允许的大小");
+                    throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_PACKAGE_SIZE_EXCEEDED);
                 }
                 output.write(buffer, 0, length);
             }
         }
         if (totalSize == 0) {
-            throw new IOException("插件分发包不能为空");
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_PACKAGE_EMPTY);
         }
     }
 }

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zeeyeh.quyvera.mapper.PluginLogMapper">
+
+    <resultMap id="BaseResultMap" type="com.zeeyeh.quyvera.model.domain.PluginLog">
+            <id property="id" column="id" />
+            <result property="pluginId" column="plugin_id" />
+            <result property="pluginVersion" column="plugin_version" />
+            <result property="source" column="source" />
+            <result property="type" column="type" />
+            <result property="level" column="level" />
+            <result property="operatorId" column="operator_id" />
+            <result property="success" column="success" />
+            <result property="duration" column="duration" />
+            <result property="traceId" column="trace_id" />
+            <result property="createTime" column="create_time" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,plugin_id,plugin_version,source,type,level,
+        operator_id,success,duration,trace_id,create_time,
+        message,stack_trace,metadata
+    </sql>
+</mapper>

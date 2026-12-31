@@ -10,12 +10,15 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Enumeration;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
 
 /**
@@ -34,8 +37,10 @@ public final class QypArchiveReader {
             try (ZipFile zipFile = new ZipFile(file.toFile(), StandardCharsets.UTF_8)) {
                 return readEntries(zipFile);
             }
+        } catch (ZipException e) {
+            throw new QypPackageException(QypErrorCode.ARCHIVE_FORMAT_INVALID, e);
         } catch (IOException e) {
-            throw new QypPackageException(QypErrorCode.IO_ERROR, "读取插件分发包失败", e);
+            throw new QypPackageException(QypErrorCode.PACKAGE_READ_FAILED, e);
         }
     }
 
@@ -59,32 +64,32 @@ public final class QypArchiveReader {
 
     private void validateEntry(ZipEntry entry, Map<String, byte[]> entries, int entryCount) {
         if (entryCount > QypConstants.MAX_ENTRY_COUNT) {
-            throw new QypPackageException(QypErrorCode.PACKAGE_TOO_LARGE, "归档条目数量超过限制");
+            throw new QypPackageException(QypErrorCode.ARCHIVE_ENTRY_COUNT_EXCEEDED);
         }
         if (entry.isDirectory()) {
-            throw new QypPackageException(QypErrorCode.INVALID_ENTRY, "QYP不允许包含目录条目");
+            throw new QypPackageException(QypErrorCode.ENTRY_DIRECTORY_UNSUPPORTED);
         }
         String name = entry.getName();
         QypEntryValidator.validateName(name);
         QypEntryValidator.validateSize(name, entry.getSize());
         if (entries.containsKey(name)) {
-            throw new QypPackageException(QypErrorCode.DUPLICATE_ENTRY, "存在重复归档条目：" + name);
+            throw new QypPackageException(QypErrorCode.DUPLICATE_ENTRY, "存在重复归档条目: " + name);
         }
     }
 
     private byte[] readEntry(ZipFile zipFile, ZipEntry entry, long remainingSize) throws IOException {
         String name = entry.getName();
-        long maximumSize = Math.min(QypEntryValidator.getMaximumSize(name), remainingSize
-        );
+        long maximumSize = Math.min(QypEntryValidator.getMaximumSize(name), remainingSize);
         if (entry.getSize() > maximumSize) {
-            throw new QypPackageException(QypErrorCode.PACKAGE_TOO_LARGE, "归档解压数据超过限制");
+            throw new QypPackageException(QypErrorCode.ARCHIVE_EXPANDED_SIZE_EXCEEDED);
         }
         byte[] data;
         try (InputStream input = zipFile.getInputStream(entry)) {
             data = input.readNBytes(Math.toIntExact(maximumSize + 1));
         }
         if (data.length > maximumSize) {
-            throw new QypPackageException(QypErrorCode.PACKAGE_TOO_LARGE, "归档实际解压大小超过限制");
+            QypErrorCode code = data.length > QypEntryValidator.getMaximumSize(name) ? QypErrorCode.ENTRY_SIZE_EXCEEDED : QypErrorCode.ARCHIVE_EXPANDED_SIZE_EXCEEDED;
+            throw new QypPackageException(code);
         }
         QypEntryValidator.validateSize(name, data.length);
         verifyEntry(entry, data);
@@ -92,23 +97,30 @@ public final class QypArchiveReader {
     }
 
     private void verifyEntry(ZipEntry entry, byte[] data) {
+        if (entry.getSize() != data.length) {
+            throw new QypPackageException(QypErrorCode.ENTRY_LENGTH_MISMATCH, "归档条目实际长度不一致: " + entry.getName());
+        }
         CRC32 crc = new CRC32();
         crc.update(data);
-        if (entry.getSize() != data.length || entry.getCrc() != crc.getValue()) {
-            throw new QypPackageException(QypErrorCode.INVALID_ENTRY, "归档条目损坏：" + entry.getName());
+        if (entry.getCrc() != crc.getValue()) {
+            throw new QypPackageException(QypErrorCode.ENTRY_CRC_MISMATCH, "归档条目CRC校验失败: " + entry.getName());
         }
     }
 
     private void validateFile(Path file) throws IOException {
-        if (file == null || !Files.isRegularFile(file)) {
-            throw new QypPackageException(QypErrorCode.INVALID_PACKAGE, "插件分发包不存在或不是普通文件");
+        Objects.requireNonNull(file, "插件分发包路径不能为空");
+        if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) {
+            throw new QypPackageException(QypErrorCode.PACKAGE_NOT_FOUND);
+        }
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+            throw new QypPackageException(QypErrorCode.PACKAGE_FILE_INVALID);
         }
         long size = Files.size(file);
         if (size == 0) {
-            throw new QypPackageException(QypErrorCode.INVALID_PACKAGE, "插件分发包不能为空");
+            throw new QypPackageException(QypErrorCode.PACKAGE_EMPTY);
         }
         if (size > QypConstants.MAX_PACKAGE_SIZE) {
-            throw new QypPackageException(QypErrorCode.PACKAGE_TOO_LARGE, "插件分发包大小超过限制");
+            throw new QypPackageException(QypErrorCode.PACKAGE_TOO_LARGE);
         }
     }
 }
