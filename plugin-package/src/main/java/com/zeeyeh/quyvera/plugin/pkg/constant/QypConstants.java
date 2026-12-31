@@ -92,6 +92,32 @@ public final class QypConstants {
      */
     public static final int DEFAULT_SIGNATURE_VERSION = 1;
 
+    /**
+     * 最大Base64编码密钥字符数量。
+     */
+    public static final int MAX_ENCODED_KEY_LENGTH = 16 * 1024;
+
+    /**
+     * 最大JAR条目数量。
+     */
+    public static final int MAX_JAR_ENTRY_COUNT = 100_000;
+
+    /**
+     * 单个归档条目最大字节数。
+     */
+    public static final long MAX_JAR_ENTRY_SIZE = 32L * 1024 * 1024;
+
+    /**
+     * JAR解压后最大数据总量。
+     */
+    public static final long MAX_JAR_EXPANDED_SIZE = 256L * 1024 * 1024;
+
+    /**
+     * 最大归档条目名称长度。
+     */
+    public static final int MAX_JAR_ENTRY_NAME_LENGTH = 1024;
+    public static final String JAR_MULTI_RELEASE_PREFIX = "META-INF/versions/";
+
     private QypConstants() {
     }
 }

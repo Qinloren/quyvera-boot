@@ -14,7 +14,7 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.util.Objects;
+import java.util.*;
 
 /**
  * 加密插件分发包持久化存储。
@@ -123,6 +123,27 @@ public final class PluginPackageStorage {
         }
         if (totalSize == 0) {
             throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_PACKAGE_EMPTY);
+        }
+    }
+
+    /**
+     * 查找未被插件注册表引用的QYP文件。
+     *
+     * @param records 当前插件存储记录
+     * @return 孤立插件文件路径
+     * @throws IOException 目录读取失败
+     */
+    public synchronized List<Path> findOrphanPackages(Collection<PluginStorageEntry> records) throws IOException {
+        Set<Path> referenced = new HashSet<>();
+        for (PluginStorageEntry record : records) {
+            referenced.add(resolve(record));
+        }
+        try (var files = Files.list(packagesDirectory)) {
+            return files.filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
+                    .filter(path -> path.getFileName().toString().endsWith(QypConstants.FILE_EXTENSION))
+                    .filter(path -> !referenced.contains(path))
+                    .sorted()
+                    .toList();
         }
     }
 }

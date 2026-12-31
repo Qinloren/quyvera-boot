@@ -71,12 +71,12 @@ public final class QuyveraClassTransformer implements ClassFileTransformer {
     }
 
     public QuyveraClassTransformer(TransformPlanRegistry registry, ClassLoader hostLoader, URL hostLocation) {
-        this(registry, hostLoader, null, new WeaverLogPublisher(PluginLogSink.noop()));
+        this(registry, hostLoader, hostLocation, new WeaverLogPublisher(PluginLogSink.noop()));
     }
 
     public QuyveraClassTransformer(TransformPlanRegistry registry, ClassLoader hostLoader, URL hostLocation, WeaverLogPublisher logPublisher) {
-        this.registry = registry;
-        this.hostLoader = hostLoader;
+        this.registry = Objects.requireNonNull(registry);
+        this.hostLoader = Objects.requireNonNull(hostLoader);
         this.hostLocation = hostLocation;
         this.logPublisher = Objects.requireNonNull(logPublisher);
     }

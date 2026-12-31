@@ -84,7 +84,8 @@ public final class MemoryJarReader {
         if (!names.add(name)) {
             throw new PluginRuntimeException(PluginRuntimeErrorCode.JAR_DUPLICATE_ENTRY, "存在重复JAR条目: " + name);
         }
-        if (names.size() > MemoryJarConstants.MAX_ENTRY_COUNT) {
+
+        if (names.size() > QypConstants.MAX_JAR_ENTRY_SIZE) {
             throw new PluginRuntimeException(PluginRuntimeErrorCode.JAR_ENTRY_COUNT_EXCEEDED);
         }
         if (name.startsWith(MemoryJarConstants.MULTI_RELEASE_PREFIX)) {
@@ -92,9 +93,8 @@ public final class MemoryJarReader {
         }
     }
 
-
     private void validateEntryName(String name) {
-        if (name == null || name.isBlank() || name.length() > MemoryJarConstants.MAX_ENTRY_NAME_LENGTH || name.startsWith("/") || name.contains("\\") || name.contains(":") || name.contains("\0")) {
+        if (name == null || name.isBlank() || name.length() > QypConstants.MAX_JAR_ENTRY_NAME_LENGTH || name.startsWith("/") || name.contains("\\") || name.contains(":") || name.contains("\0")) {
             throw new PluginRuntimeException(PluginRuntimeErrorCode.JAR_ENTRY_NAME_INVALID);
         }
         String path = name.endsWith("/") ? name.substring(0, name.length() - 1) : name;
@@ -113,7 +113,7 @@ public final class MemoryJarReader {
 
 
     private byte[] readEntry(ZipInputStream input, ZipEntry entry, long currentSize) throws IOException {
-        long maximumSize = Math.min(MemoryJarConstants.MAX_ENTRY_SIZE, MemoryJarConstants.MAX_EXPANDED_SIZE - currentSize);
+        long maximumSize = Math.min(QypConstants.MAX_JAR_ENTRY_SIZE, QypConstants.MAX_JAR_EXPANDED_SIZE - currentSize);
         if (QypConstants.PLUGIN_MANIFEST_FILE.equals(entry.getName()) || JarFile.MANIFEST_NAME.equals(entry.getName())) {
             maximumSize = Math.min(maximumSize, QypConstants.MAX_MANIFEST_SIZE);
         }
@@ -139,7 +139,6 @@ public final class MemoryJarReader {
             validateJavaManifest(javaManifest);
         }
     }
-
 
     private void validateJavaManifest(byte[] data) {
         Manifest manifest;

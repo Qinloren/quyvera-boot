@@ -125,7 +125,6 @@ public enum PluginRuntimeErrorCode {
     JAR_CLASS_PATH_UNSUPPORTED("插件JAR不允许使用Manifest Class-Path"),
     PLUGIN_MANIFEST_YAML_INVALID("插件描述文件YAML语法不合法"),
     PLUGIN_CONFIG_YAML_INVALID("插件配置文件YAML语法不合法"),
-
     JAR_ARCHIVE_EMPTY("插件JAR归档为空"),
     JAR_ARCHIVE_SIZE_EXCEEDED("插件JAR归档大小超过限制"),
     JAR_ARCHIVE_READ_FAILED("插件JAR归档解析失败"),
@@ -139,6 +138,12 @@ public enum PluginRuntimeErrorCode {
     JAR_MULTI_RELEASE_UNSUPPORTED("当前不支持Multi-Release JAR"),
     JAR_SEALED_PACKAGE_UNSUPPORTED("当前不支持密封Java包"),
     JAR_JAVA_MANIFEST_INVALID("插件JAR的Java Manifest不合法"),
+    PLUGIN_CONFIG_WRITE_FAILED("插件配置文件写入失败"),
+    PLUGIN_CONFIG_SERIALIZATION_FAILED("插件配置序列化失败"),
+    PLUGIN_CONFIG_SIZE_EXCEEDED("插件配置文件大小超过限制"),
+    PLUGIN_CONFIG_ROUND_TRIP_FAILED("插件配置序列化后无法保持原有数据"),
+    STORAGE_CLOSE_FAILED("插件存储关闭失败"),
+    API_EXPORT_DECLARATION_CHANGED("插件API导出声明发生变化"),
     ;
 
     private final String message;

@@ -3,7 +3,9 @@ package com.zeeyeh.quyvera.service;
 import com.baomidou.mybatisplus.spring.service.IService;
 import com.zeeyeh.quyvera.model.domain.PageResult;
 import com.zeeyeh.quyvera.model.domain.Plugin;
+import com.zeeyeh.quyvera.model.dto.plugins.PluginConfigUpdateDto;
 import com.zeeyeh.quyvera.model.dto.plugins.PluginPageQueryDto;
+import com.zeeyeh.quyvera.model.vo.PluginConfigVo;
 import com.zeeyeh.quyvera.model.vo.PluginVo;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -122,4 +124,46 @@ public interface PluginService extends IService<Plugin> {
      * 宿主启动时自动同步所有插件运行状态
      */
     void synchronize();
+
+
+    /**
+     * 获取插件配置。
+     * @param pluginId 插件Id
+     * @return 插件配置
+     */
+    PluginConfigVo getConfig(String pluginId);
+
+    /**
+     * 局部更新插件配置。
+     * @param operatorId 操作者Id
+     * @param pluginId 插件Id
+     * @param dto 配置修改参数
+     * @return 更新后的插件配置
+     */
+    PluginConfigVo updateConfig(Long operatorId, String pluginId, PluginConfigUpdateDto dto);
+
+    /**
+     * 整体替换插件用户配置。
+     * @param operatorId 操作者Id
+     * @param pluginId 插件Id
+     * @param dto 配置修改参数
+     * @return 替换后的插件配置
+     */
+    PluginConfigVo replaceConfig(Long operatorId, String pluginId, PluginConfigUpdateDto dto);
+
+    /**
+     * 恢复插件默认配置。
+     * @param operatorId 操作者Id
+     * @param pluginId 插件Id
+     * @return 重置后的插件配置
+     */
+    PluginConfigVo resetConfig(Long operatorId, String pluginId);
+
+    /**
+     * 重新加载插件磁盘配置。
+     * @param operatorId 操作者Id
+     * @param pluginId 插件Id
+     * @return 重新加载后的插件配置
+     */
+    PluginConfigVo reloadConfig(Long operatorId, String pluginId);
 }

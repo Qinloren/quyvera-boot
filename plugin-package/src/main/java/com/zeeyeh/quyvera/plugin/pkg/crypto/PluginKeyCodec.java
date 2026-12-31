@@ -1,5 +1,6 @@
 package com.zeeyeh.quyvera.plugin.pkg.crypto;
 
+import com.zeeyeh.quyvera.plugin.pkg.constant.QypConstants;
 import com.zeeyeh.quyvera.plugin.pkg.exception.QypErrorCode;
 import com.zeeyeh.quyvera.plugin.pkg.exception.QypPackageException;
 
@@ -81,6 +82,9 @@ public final class PluginKeyCodec {
     private byte[] decode(String value) {
         if (value == null || value.isBlank()) {
             throw new QypPackageException(QypErrorCode.KEY_ENCODED_EMPTY);
+        }
+        if (value.length() > QypConstants.MAX_ENCODED_KEY_LENGTH) {
+            throw new QypPackageException(QypErrorCode.KEY_ENCODED_SIZE_EXCEEDED);
         }
         try {
             return Base64.getDecoder().decode(value.strip());

@@ -1,9 +1,12 @@
 package com.zeeyeh.quyvera.plugin.pkg.crypto;
 
+import com.zeeyeh.quyvera.plugin.pkg.exception.QypErrorCode;
+import com.zeeyeh.quyvera.plugin.pkg.exception.QypPackageException;
+
 import javax.crypto.SecretKey;
 import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 
 /**
  * 本地插件解密密钥提供器。
@@ -13,6 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class LocalPluginKeyProvider implements PluginKeyProvider {
 
     private final Map<KeyIdentity, SecretKey> keys = new ConcurrentHashMap<>();
+    private static final Pattern ID_PATTERN = Pattern.compile("[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}");
 
     /**
      * 注册插件解密密钥。
@@ -22,10 +26,12 @@ public final class LocalPluginKeyProvider implements PluginKeyProvider {
      * @param key      解密密钥
      */
     public void register(String pluginId, String keyId, SecretKey key) {
-        Objects.requireNonNull(key, "插件解密密钥不能为空");
+        if (key == null) {
+            throw new QypPackageException(QypErrorCode.INVALID_KEY);
+        }
         KeyIdentity identity = new KeyIdentity(pluginId, keyId);
         if (keys.putIfAbsent(identity, key) != null) {
-            throw new IllegalArgumentException("插件解密密钥已注册");
+            throw new QypPackageException(QypErrorCode.ENCRYPTION_KEY_ALREADY_REGISTERED);
         }
     }
 
@@ -61,8 +67,8 @@ public final class LocalPluginKeyProvider implements PluginKeyProvider {
             validate(keyId, "密钥ID");
         }
         private static void validate(String value, String field) {
-            if (value == null || value.isBlank()) {
-                throw new IllegalArgumentException(field + "不能为空");
+            if (value == null || !ID_PATTERN.matcher(value).matches()) {
+                throw new QypPackageException(QypErrorCode.MANIFEST_ID_INVALID, field + "格式不合法");
             }
         }
     }

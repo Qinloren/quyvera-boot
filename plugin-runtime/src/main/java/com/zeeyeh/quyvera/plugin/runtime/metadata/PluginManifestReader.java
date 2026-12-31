@@ -4,11 +4,13 @@ import com.zeeyeh.quyvera.plugin.pkg.constant.QypConstants;
 import com.zeeyeh.quyvera.plugin.runtime.exception.PluginRuntimeErrorCode;
 import com.zeeyeh.quyvera.plugin.runtime.exception.PluginRuntimeException;
 import com.zeeyeh.quyvera.plugin.sdk.api.PluginMeta;
+import com.zeeyeh.quyvera.plugin.sdk.config.PluginConfigUtil;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 import org.yaml.snakeyaml.error.YAMLException;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -87,7 +89,7 @@ public final class PluginManifestReader {
                 throw new PluginRuntimeException(PluginRuntimeErrorCode.DUPLICATE_PLUGIN_DEPENDENCY, "重复插件依赖: " + id);
             }
         }
-        return new PluginManifest(pluginMeta, providers, deps, mapping(map.getOrDefault("config", Map.of())));
+        return new PluginManifest(pluginMeta, providers, deps, mapping(map.getOrDefault("config", Map.of())), readExports(map.get("exports")));
     }
 
     public Map<String, Object> readConfig(Path file) throws IOException {
@@ -106,6 +108,26 @@ public final class PluginManifestReader {
         }
     }
 
+
+    /**
+     * 从字节数组解析插件配置。
+     * @param data YAML配置数据
+     * @return 配置映射
+     */
+    public Map<String, Object> readConfig(byte[] data) {
+        Objects.requireNonNull(data, "配置数据不能为空");
+        try (InputStream input = new ByteArrayInputStream(data)) {
+            return readYaml(input);
+        } catch (YAMLException e) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_CONFIG_YAML_INVALID, e);
+        } catch (IllegalArgumentException e) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.INVALID_PLUGIN_CONFIG, e);
+        } catch (IOException e) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_CONFIG_READ_FAILED, e);
+        }
+    }
+
+
     private static Map<String, Object> readYaml(InputStream in) throws IOException {
         byte[] data = in.readNBytes(MAX_BYTES + 1);
         if (data.length > MAX_BYTES) {
@@ -120,18 +142,29 @@ public final class PluginManifestReader {
         return mapping(value == null ? Map.of() : value);
     }
 
+
+    /**
+     * 读取插件API导出声明.
+     * @param value YAML导出包声明
+     * @return 导出包列表
+     */
+    private static List<String> readExports(Object value) {
+        List<String> exports = new ArrayList<>();
+        for (Object item : sequence(value)) {
+            if (!(item instanceof String name) || name.isBlank()) {
+                throw new IllegalArgumentException("非法插件API导出声明");
+            }
+            exports.add(name);
+        }
+        return List.copyOf(exports);
+    }
+
+
     private static Map<String, Object> mapping(Object object) {
         if (!(object instanceof Map<?, ?> source)) {
             throw new IllegalArgumentException("YAML需要映射对象");
         }
-        Map<String, Object> result = new LinkedHashMap<>();
-        for (var entry : source.entrySet()) {
-            if (!(entry.getKey() instanceof String key) || key.isBlank()) {
-                throw new IllegalArgumentException("配置键必须是非空字符串");
-            }
-            result.put(key, freeze(entry.getValue()));
-        }
-        return Collections.unmodifiableMap(result);
+        return PluginConfigUtil.freeze(source);
     }
 
     private static Object freeze(Object value) {

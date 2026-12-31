@@ -1,5 +1,7 @@
 package com.zeeyeh.quyvera.plugin.sdk.config;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -43,4 +45,16 @@ public interface PluginConfig {
      * @return 配置项的键的集合
      */
     Set<String> getKeys();
+
+    /**
+     * 获取完整配置快照.
+     * @return 配置快照
+     */
+    default Map<String, Object> getValues() {
+        Map<String, Object> result = new LinkedHashMap<>();
+        for (String key : getKeys()) {
+            get(key, Object.class).ifPresent(value -> result.put(key, value));
+        }
+        return Map.copyOf(result);
+    }
 }

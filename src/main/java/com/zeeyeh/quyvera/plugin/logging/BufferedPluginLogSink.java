@@ -23,11 +23,13 @@ public final class BufferedPluginLogSink implements PluginLogSink, AutoCloseable
     private static final int DEFAULT_CAPACITY = 4096;
     private static final int BATCH_SIZE = 200;
     private static final long CLOSE_TIMEOUT = 10000;
+    private static final long INTERRUPT_TIMEOUT = 2000;
     private final ArrayBlockingQueue<PluginLogEvent> queue;
     private final PluginLogLevel minimumLevel;
     private final AtomicLong droppedCount = new AtomicLong();
     private final AtomicLong failedCount = new AtomicLong();
     private final Object lifecycleLock = new Object();
+    private final AtomicLong failedBatchCount = new AtomicLong();
 
     private volatile boolean closed;
     private volatile Consumer<List<PluginLogEvent>> writer;
@@ -42,18 +44,26 @@ public final class BufferedPluginLogSink implements PluginLogSink, AutoCloseable
         this.minimumLevel = Objects.requireNonNull(minimumLevel);
     }
 
+
+    /**
+     * 发布插件日志事件。
+     *
+     * @param event 日志事件
+     */
     @Override
     public void publish(PluginLogEvent event) {
         Objects.requireNonNull(event);
         if (event.level().ordinal() < minimumLevel.ordinal()) {
             return;
         }
+        PluginLogEvent normalized = PluginLogEventNormalizer.normalize(event);
         synchronized (lifecycleLock) {
-            if (closed || !queue.offer(event)) {
+            if (closed || !queue.offer(normalized)) {
                 droppedCount.incrementAndGet();
             }
         }
     }
+
 
     /**
      * 绑定实际数据库写入器并启动消费线程。
@@ -103,7 +113,10 @@ public final class BufferedPluginLogSink implements PluginLogSink, AutoCloseable
             writer.accept(List.copyOf(batch));
         } catch (RuntimeException | LinkageError e) {
             long count = failedCount.addAndGet(batch.size());
-            LOGGER.log(System.Logger.Level.WARNING, "插件日志批量写入失败，累计失败条数: " + count + "，异常类型: " + e.getClass().getName());
+            long batches = failedBatchCount.incrementAndGet();
+            if ((batches & (batches - 1)) == 0) {
+                LOGGER.log(System.Logger.Level.WARNING, "插件日志批量写入失败，累计失败条数: " + count + "，累计失败批次: " + batches + "，异常类型: " + e.getClass().getName());
+            }
         }
     }
 
@@ -118,6 +131,7 @@ public final class BufferedPluginLogSink implements PluginLogSink, AutoCloseable
     public int getPendingCount() {
         return queue.size();
     }
+
 
     @Override
     public void close() {
@@ -137,12 +151,26 @@ public final class BufferedPluginLogSink implements PluginLogSink, AutoCloseable
             currentWorker.join(CLOSE_TIMEOUT);
             if (currentWorker.isAlive()) {
                 currentWorker.interrupt();
+                currentWorker.join(INTERRUPT_TIMEOUT);
+            }
+            if (currentWorker.isAlive()) {
+                LOGGER.log(System.Logger.Level.WARNING, "插件日志消费线程未能在规定时间内关闭");
             }
         } catch (InterruptedException e) {
             currentWorker.interrupt();
             Thread.currentThread().interrupt();
         } finally {
             discardPending();
+        }
+    }
+
+    /**
+     * 判断日志消费线程是否仍在运行。
+     * @return 消费线程是否存活
+     */
+    public boolean isWorkerAlive() {
+        synchronized (lifecycleLock) {
+            return worker != null && worker.isAlive();
         }
     }
 

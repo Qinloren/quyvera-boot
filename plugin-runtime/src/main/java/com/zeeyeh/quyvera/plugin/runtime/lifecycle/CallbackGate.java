@@ -13,7 +13,7 @@ import java.util.concurrent.locks.ReentrantLock;
  * @date 2026/12/30 13:11
  */
 public final class CallbackGate {
-    private static final ThreadLocal<Integer> DEPTH = ThreadLocal.withInitial(() -> 0);
+    private static final ThreadLocal<Integer> DEPTH = new ThreadLocal<>();
     private final ReentrantLock lock = new ReentrantLock();
     private final Condition idle = lock.newCondition();
     private final ClassLoader loader;
@@ -24,7 +24,7 @@ public final class CallbackGate {
     }
 
     public static boolean inCallback() {
-        return DEPTH.get() > 0;
+        return currentDepth() > 0;
     }
 
     public void open() {
@@ -45,6 +45,15 @@ public final class CallbackGate {
         }
     }
 
+    private static int currentDepth() {
+        Integer depth = DEPTH.get();
+        if (depth == null) {
+            DEPTH.remove();
+            return 0;
+        }
+        return depth;
+    }
+
     public Lease enter() {
         lock.lock();
         try {
@@ -55,7 +64,7 @@ public final class CallbackGate {
             ClassLoader previous = thread.getContextClassLoader();
             thread.setContextClassLoader(loader);
             active++;
-            DEPTH.set(DEPTH.get() + 1);
+            DEPTH.set(currentDepth() + 1);
             return new Lease(thread, previous);
         } finally {
             lock.unlock();
@@ -103,7 +112,7 @@ public final class CallbackGate {
             try {
                 thread.setContextClassLoader(previous);
             } finally {
-                int depth = DEPTH.get() - 1;
+                int depth = currentDepth() - 1;
                 if (depth == 0) {
                     DEPTH.remove();
                 } else {

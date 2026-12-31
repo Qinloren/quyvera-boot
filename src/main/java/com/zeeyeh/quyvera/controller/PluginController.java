@@ -1,14 +1,18 @@
 package com.zeeyeh.quyvera.controller;
 
 import com.zeeyeh.quyvera.model.domain.PageResult;
+import com.zeeyeh.quyvera.model.dto.plugins.PluginConfigUpdateDto;
 import com.zeeyeh.quyvera.model.dto.plugins.PluginKeyRegisterDto;
 import com.zeeyeh.quyvera.model.dto.plugins.PluginPageQueryDto;
+import com.zeeyeh.quyvera.model.vo.PluginConfigVo;
 import com.zeeyeh.quyvera.model.vo.PluginVo;
 import com.zeeyeh.quyvera.service.PluginService;
 import com.zeeyeh.quyvera.util.SecurityUtil;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
+import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -188,5 +192,73 @@ public class PluginController {
     public void synchronize() {
         Long operatorId = SecurityUtil.getCurrentUserId();
         pluginService.synchronize(operatorId);
+    }
+
+
+    /**
+     * 获取插件配置。
+     * @param pluginId 插件Id
+     * @return 插件配置
+     */
+    @GetMapping("/{pid}/config")
+    public ResponseEntity<PluginConfigVo> getConfig(@PathVariable("pid") @Pattern(regexp = PLUGIN_ID_PATTERN) String pluginId) {
+        return configResponse(pluginService.getConfig(pluginId));
+    }
+
+    /**
+     * 局部更新插件配置。
+     * @param pluginId 插件Id
+     * @param dto 配置修改参数
+     * @return 更新后的插件配置
+     */
+    @PostMapping("/{pid}/config/update")
+    public ResponseEntity<PluginConfigVo> updateConfig(@PathVariable("pid") @Pattern(regexp = PLUGIN_ID_PATTERN) String pluginId, @Valid @RequestBody PluginConfigUpdateDto dto) {
+        Long operatorId = SecurityUtil.getCurrentUserId();
+        return configResponse(pluginService.updateConfig(operatorId, pluginId, dto));
+    }
+
+    /**
+     * 整体替换插件用户配置。
+     * @param pluginId 插件Id
+     * @param dto 配置修改参数
+     * @return 替换后的插件配置
+     */
+    @PostMapping("/{pid}/config/replace")
+    public ResponseEntity<PluginConfigVo> replaceConfig(@PathVariable("pid") @Pattern(regexp = PLUGIN_ID_PATTERN) String pluginId, @Valid @RequestBody PluginConfigUpdateDto dto) {
+        Long operatorId = SecurityUtil.getCurrentUserId();
+        return configResponse(pluginService.replaceConfig(operatorId, pluginId, dto));
+    }
+
+    /**
+     * 恢复插件默认配置。
+     * @param pluginId 插件Id
+     * @return 重置后的插件配置
+     */
+    @PostMapping("/{pid}/config/reset")
+    public ResponseEntity<PluginConfigVo> resetConfig(@PathVariable("pid") @Pattern(regexp = PLUGIN_ID_PATTERN) String pluginId) {
+        Long operatorId = SecurityUtil.getCurrentUserId();
+        return configResponse(pluginService.resetConfig(operatorId, pluginId));
+    }
+
+    /**
+     * 重新加载插件配置。
+     * @param pluginId 插件Id
+     * @return 重新加载后的插件配置
+     */
+    @PostMapping("/{pid}/config/reload")
+    public ResponseEntity<PluginConfigVo> reloadConfig(@PathVariable("pid") @Pattern(regexp = PLUGIN_ID_PATTERN) String pluginId) {
+        Long operatorId = SecurityUtil.getCurrentUserId();
+        return configResponse(pluginService.reloadConfig(operatorId, pluginId));
+    }
+
+    /**
+     * 创建禁止缓存的插件配置响应。
+     * @param config 插件配置
+     * @return HTTP响应
+     */
+    private ResponseEntity<PluginConfigVo> configResponse(PluginConfigVo config) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(config);
     }
 }

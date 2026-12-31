@@ -11,6 +11,7 @@ import com.zeeyeh.quyvera.plugin.pkg.crypto.PluginKeyCodec;
 import com.zeeyeh.quyvera.plugin.pkg.exception.QypPackageException;
 import com.zeeyeh.quyvera.plugin.pkg.model.QypBuildRequest;
 import com.zeeyeh.quyvera.plugin.pkg.model.QypManifest;
+import com.zeeyeh.quyvera.plugin.pkg.model.QypPackageContent;
 import com.zeeyeh.quyvera.plugin.sdk.api.PluginMeta;
 import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
@@ -103,6 +104,7 @@ public abstract class BuildQypTask extends DefaultTask {
             SecretKey encryptionKey = readEncryptionKey(manager.getKeyCodec());
             PrivateKey privateKey = readPrivateKey(manager.getKeyCodec());
             PublicKey publicKey = readPublicKey(manager.getKeyCodec());
+            keyProvider.register(meta.id(), getEncryptionKeyId().get(), encryptionKey);
             trustProvider.register(meta.id(), getSigningKeyId().get(), publicKey);
             buildAndPublish(manager, meta, encryptionKey, privateKey);
         } catch (QypPackageException e) {
@@ -128,7 +130,7 @@ public abstract class BuildQypTask extends DefaultTask {
             temporaryFile = temporaryDirectory.resolve(target.getFileName());
             QypBuildRequest request = createRequest(meta, temporaryFile, encryptionKey, signingKey);
             QypManifest manifest = manager.build(request);
-            manager.verify(temporaryFile);
+            verifyBuiltPackage(manager, temporaryFile);
             replaceOutput(temporaryFile, target);
             getLogger().lifecycle("Quyvera插件分发包构建成功：{} {}", manifest.plugin().id(), manifest.plugin().version());
             getLogger().lifecycle("输出文件：{}", target);
@@ -173,6 +175,20 @@ public abstract class BuildQypTask extends DefaultTask {
             Files.deleteIfExists(file);
         } catch (IOException | SecurityException e) {
             getLogger().warn("清理临时构建文件失败：{}", file, e);
+        }
+    }
+
+    /**
+     * 验证构建后的QYP分发包是否能够正常读取和解密。
+     *
+     * @param manager 分发包管理器
+     * @param file 分发包路径
+     */
+    private void verifyBuiltPackage(QypPackageManager manager, Path file) {
+        try (QypPackageContent content = manager.read(file)) {
+            if (content.getManifest() == null) {
+                throw new GradleException("QYP分发包缺少描述信息");
+            }
         }
     }
 }

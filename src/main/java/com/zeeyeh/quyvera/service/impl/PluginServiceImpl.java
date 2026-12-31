@@ -17,11 +17,14 @@ import com.zeeyeh.quyvera.mapper.PluginMapper;
 import com.zeeyeh.quyvera.model.constant.ErrorCode;
 import com.zeeyeh.quyvera.model.domain.PageResult;
 import com.zeeyeh.quyvera.model.domain.Plugin;
+import com.zeeyeh.quyvera.model.dto.plugins.PluginConfigUpdateDto;
 import com.zeeyeh.quyvera.model.dto.plugins.PluginPageQueryDto;
 import com.zeeyeh.quyvera.model.enums.PluginLogType;
 import com.zeeyeh.quyvera.model.enums.PluginStatus;
+import com.zeeyeh.quyvera.model.vo.PluginConfigVo;
 import com.zeeyeh.quyvera.model.vo.PluginVo;
 import com.zeeyeh.quyvera.plugin.runtime.PluginRuntime;
+import com.zeeyeh.quyvera.plugin.runtime.config.PluginConfigSnapshot;
 import com.zeeyeh.quyvera.plugin.sdk.api.PluginMeta;
 import com.zeeyeh.quyvera.plugin.sdk.lifecycle.PluginState;
 import com.zeeyeh.quyvera.service.PluginService;
@@ -29,6 +32,7 @@ import com.zeeyeh.quyvera.util.BusinessAsserts;
 import com.zeeyeh.quyvera.util.query.SortQuery;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -38,6 +42,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.OffsetDateTime;
 import java.util.*;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
@@ -64,12 +69,14 @@ public class PluginServiceImpl extends ServiceImpl<PluginMapper, Plugin> impleme
             "name", Plugin::getName,
             "pluginId", Plugin::getPluginId
     );
+    private final TransactionTemplate transactionTemplate;
 
-    public PluginServiceImpl(Snowflake snowflake, PluginRuntime pluginRuntime, PluginConvert pluginConvert, PluginOperationAuditor pluginOperationAuditor) {
+    public PluginServiceImpl(Snowflake snowflake, PluginRuntime pluginRuntime, PluginConvert pluginConvert, PluginOperationAuditor pluginOperationAuditor, TransactionTemplate transactionTemplate) {
         this.snowflake = snowflake;
         this.pluginRuntime = pluginRuntime;
         this.pluginConvert = pluginConvert;
         this.pluginOperationAuditor = pluginOperationAuditor;
+        this.transactionTemplate = transactionTemplate;
     }
 
     @Override
@@ -93,7 +100,12 @@ public class PluginServiceImpl extends ServiceImpl<PluginMapper, Plugin> impleme
                 PluginRuntime.PluginInfo pluginInfo = pluginRuntime.install(temporaryFile);
                 context.setPluginId(pluginInfo.pluginMeta().id());
                 context.setPluginVersion(pluginInfo.pluginMeta().version());
-                Plugin plugin = persistInfo(pluginInfo, operatorId);
+                Plugin plugin;
+                try {
+                    plugin = persistInfo(pluginInfo, operatorId);
+                } catch (RuntimeException e) {
+                    throw new BusinessException(ErrorCode.PLUGIN_OPERATION_COMMITTED_SYNC_FAILED, e);
+                }
                 return pluginConvert.toVo(plugin);
             } catch (IOException e) {
                 throw new BusinessException(ErrorCode.PLUGIN_UPLOAD_OR_READ_FAILED, e);
@@ -227,27 +239,99 @@ public class PluginServiceImpl extends ServiceImpl<PluginMapper, Plugin> impleme
         pluginOperationAuditor.execute(context, this::synchronizeAllInternal);
     }
 
+
+    @Override
+    public PluginConfigVo getConfig(String pluginId) {
+        validatePluginId(pluginId);
+        synchronized (managementLock) {
+            try {
+                BusinessAsserts.check(!isInstalled(pluginId), ErrorCode.PLUGIN_NOT_INSTALLED);
+                PluginConfigSnapshot snapshot = pluginRuntime.getConfig(pluginId);
+                return toConfigVo(pluginId, snapshot);
+            } catch (RuntimeException e) {
+                throw PluginExceptionConverter.convert(e);
+            }
+        }
+    }
+
+    @Override
+    public PluginConfigVo updateConfig(Long operatorId, String pluginId, PluginConfigUpdateDto dto) {
+        return executeConfigOperation(operatorId, pluginId, "局部更新插件配置", () -> {
+            BusinessAsserts.check(dto == null || dto.getConfig() == null, ErrorCode.PLUGIN_RUNTIME_INVALID_PLUGIN_CONFIG);
+            return pluginRuntime.updateConfig(pluginId, dto.getConfig());
+        });
+    }
+
+    @Override
+    public PluginConfigVo replaceConfig(Long operatorId, String pluginId, PluginConfigUpdateDto dto) {
+        return executeConfigOperation(operatorId, pluginId, "整体替换插件配置", () -> {
+            BusinessAsserts.check(dto == null || dto.getConfig() == null, ErrorCode.PLUGIN_RUNTIME_INVALID_PLUGIN_CONFIG);
+            return pluginRuntime.replaceConfig(pluginId, dto.getConfig());
+        });
+    }
+
+    @Override
+    public PluginConfigVo resetConfig(Long operatorId, String pluginId) {
+        return executeConfigOperation(operatorId, pluginId, "恢复插件默认配置", () -> pluginRuntime.resetConfig(pluginId));
+    }
+
+    @Override
+    public PluginConfigVo reloadConfig(Long operatorId, String pluginId) {
+        return executeConfigOperation(operatorId, pluginId, "重新加载插件配置", () -> pluginRuntime.reloadConfig(pluginId));
+    }
+
+    /**
+     * 执行插件配置管理操作。
+     * @param operatorId 操作者Id
+     * @param pluginId 插件Id
+     * @param operationName 操作名称
+     * @param operation 配置操作
+     * @return 操作后的插件配置
+     */
+    private PluginConfigVo executeConfigOperation(Long operatorId, String pluginId, String operationName, Supplier<PluginConfigSnapshot> operation) {
+        return executeAuditedOperation(operatorId, pluginId, PluginLogType.CONFIG_UPDATE, operationName,
+                () -> {
+                    BusinessAsserts.check(!isInstalled(pluginId), ErrorCode.PLUGIN_NOT_INSTALLED);
+                    PluginConfigSnapshot snapshot = operation.get();
+                    return toConfigVo(pluginId, snapshot);
+                });
+    }
+
+
+    /**
+     * 将运行时配置快照转换为宿主配置视图。
+     *
+     * @param pluginId 插件Id
+     * @param snapshot 配置快照
+     * @return 插件配置视图
+     */
+    private PluginConfigVo toConfigVo(String pluginId, PluginConfigSnapshot snapshot) {
+        return new PluginConfigVo(pluginId, snapshot.defaultConfig(), snapshot.customConfig(), snapshot.effectiveConfig());
+    }
+
+
     /**
      * 同步全部插件的实际运行状态。
      */
     private void synchronizeAllInternal() {
         synchronized (managementLock) {
             List<PluginRuntime.PluginInfo> runtimePlugins = pluginRuntime.listPlugins();
-            Set<String> installedIds = new HashSet<>();
-            for (PluginRuntime.PluginInfo info : runtimePlugins) {
-                installedIds.add(info.pluginMeta().id());
-                persistInfo(info, null);
-            }
-            List<Plugin> plugins = this.lambdaQuery()
-                    .eq(Plugin::getInstalled, true)
-                    .list();
-            for (Plugin plugin : plugins) {
-                if (!installedIds.contains(plugin.getPluginId())) {
-                    markUninstalled(plugin);
+            transactionTemplate.executeWithoutResult(status -> {
+                Set<String> installedIds = new HashSet<>();
+                for (PluginRuntime.PluginInfo info : runtimePlugins) {
+                    installedIds.add(info.pluginMeta().id());
+                    persistInfo(info, null);
                 }
-            }
+                List<Plugin> plugins = this.lambdaQuery().eq(Plugin::getInstalled, true).list();
+                for (Plugin plugin : plugins) {
+                    if (!installedIds.contains(plugin.getPluginId())) {
+                        markUninstalled(plugin);
+                    }
+                }
+            });
         }
     }
+
 
     /**
      * 创建审计上下文，非法参数不写入受约束的日志字段。
@@ -258,27 +342,42 @@ public class PluginServiceImpl extends ServiceImpl<PluginMapper, Plugin> impleme
         return new PluginOperationAuditor.OperationContext(type, auditOperatorId, auditPluginId, operationName);
     }
 
-
     /**
-     * 串行执行指定插件的管理操作并记录审计日志。
-     * 本方法不要求插件已安装，以支持密钥导入和状态同步。
+     * 串行执行无返回值的插件管理操作并记录审计日志。
      */
     private void executeAuditedOperation(Long operatorId, String pluginId, PluginLogType type, String operationName, Runnable operation) {
+        executeAuditedOperation(operatorId, pluginId, type, operationName, () -> {
+                    operation.run();
+                    return null;
+                });
+    }
+
+    /**
+     * 串行执行带返回值的插件管理操作并记录审计日志。
+     * 本方法不要求插件已安装，以支持密钥导入和状态同步。
+     * @param operatorId 操作者Id
+     * @param pluginId 插件Id
+     * @param type 日志类型
+     * @param operationName 操作名称
+     * @param operation 执行逻辑
+     * @param <T> 返回值类型
+     * @return 操作结果
+     */
+    private <T> T executeAuditedOperation(Long operatorId, String pluginId, PluginLogType type, String operationName, Supplier<T> operation) {
         PluginOperationAuditor.OperationContext context = createAuditContext(type, operatorId, pluginId, operationName);
-        pluginOperationAuditor.execute(context, () -> {
+        return pluginOperationAuditor.execute(context, () -> {
             validateOperatorId(operatorId);
             validatePluginId(pluginId);
             synchronized (managementLock) {
-                pluginRuntime.getPlugin(pluginId).ifPresent(info -> context.setPluginVersion(info.pluginMeta().version()));
                 try {
-                    operation.run();
+                    pluginRuntime.getPlugin(pluginId).ifPresent(info -> context.setPluginVersion(info.pluginMeta().version()));
+                    return operation.get();
                 } catch (RuntimeException e) {
                     throw PluginExceptionConverter.convert(e);
                 }
             }
         });
     }
-
 
     private void validateOperatorId(Long operatorId) {
         BusinessAsserts.check(operatorId == null || operatorId <= 0, ErrorCode.PLUGIN_ILLEGAL_OPERATOR_ID);
@@ -383,13 +482,13 @@ public class PluginServiceImpl extends ServiceImpl<PluginMapper, Plugin> impleme
         }
     }
 
+
     /**
-     * 串行执行插件管理操作并同步实际运行状态
+     * 串行执行插件管理操作并同步实际运行状态。
      * @param pluginId 插件Id
      * @param operation 执行逻辑
      */
     private void executeOperation(String pluginId, Runnable operation) {
-        // 由 executeAuditedOperation 持有 managementLock。
         BusinessAsserts.check(!this.isInstalled(pluginId), ErrorCode.PLUGIN_NOT_INSTALLED);
         try {
             operation.run();
@@ -403,8 +502,13 @@ public class PluginServiceImpl extends ServiceImpl<PluginMapper, Plugin> impleme
             }
             throw failure;
         }
-        synchronizeInternal(pluginId);
+        try {
+            synchronizeInternal(pluginId);
+        } catch (RuntimeException e) {
+            throw new BusinessException(ErrorCode.PLUGIN_OPERATION_COMMITTED_SYNC_FAILED, e);
+        }
     }
+
 
     /**
      * 同步指定插件的实际运行状态。

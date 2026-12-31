@@ -6,6 +6,8 @@ import com.zeeyeh.quyvera.plugin.pkg.crypto.PluginKeyCodec;
 import com.zeeyeh.quyvera.plugin.pkg.exception.QypPackageException;
 import com.zeeyeh.quyvera.plugin.pkg.util.DigestUtil;
 import com.zeeyeh.quyvera.plugin.runtime.config.DefaultPluginConfig;
+import com.zeeyeh.quyvera.plugin.runtime.config.PluginConfigManager;
+import com.zeeyeh.quyvera.plugin.runtime.config.PluginConfigSnapshot;
 import com.zeeyeh.quyvera.plugin.runtime.constant.PluginStorageConstants;
 import com.zeeyeh.quyvera.plugin.runtime.context.DefaultPluginContext;
 import com.zeeyeh.quyvera.plugin.runtime.discovery.PluginScanner;
@@ -14,6 +16,8 @@ import com.zeeyeh.quyvera.plugin.runtime.exception.PluginRuntimeErrorCode;
 import com.zeeyeh.quyvera.plugin.runtime.exception.PluginRuntimeException;
 import com.zeeyeh.quyvera.plugin.runtime.extension.DefaultExtensionRegistry;
 import com.zeeyeh.quyvera.plugin.runtime.lifecycle.CallbackGate;
+import com.zeeyeh.quyvera.plugin.runtime.loader.PluginApiExport;
+import com.zeeyeh.quyvera.plugin.runtime.loader.PluginApiImports;
 import com.zeeyeh.quyvera.plugin.runtime.loader.PluginLoader;
 import com.zeeyeh.quyvera.plugin.runtime.logging.DefaultPluginLogger;
 import com.zeeyeh.quyvera.plugin.runtime.logging.RuntimePluginLogger;
@@ -24,6 +28,7 @@ import com.zeeyeh.quyvera.plugin.runtime.storage.*;
 import com.zeeyeh.quyvera.plugin.runtime.transform.PatchCoordinator;
 import com.zeeyeh.quyvera.plugin.runtime.util.StorageFileUtil;
 import com.zeeyeh.quyvera.plugin.sdk.api.PluginMeta;
+import com.zeeyeh.quyvera.plugin.sdk.event.PluginConfigChangedEvent;
 import com.zeeyeh.quyvera.plugin.sdk.event.PluginEvent;
 import com.zeeyeh.quyvera.plugin.sdk.extension.ExtensionPoint;
 import com.zeeyeh.quyvera.plugin.sdk.lifecycle.PluginState;
@@ -41,6 +46,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
+import java.time.OffsetDateTime;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
@@ -68,11 +74,17 @@ public final class PluginRuntime implements AutoCloseable {
         T run() throws Exception;
     }
 
+    @FunctionalInterface
+    private interface ConfigOperation {
+        PluginConfigSnapshot execute(Path directory, Map<String, Object> defaults);
+    }
+
     private static final AtomicReference<PluginRuntime> ACTIVE_RUNTIME = new AtomicReference<>();
     private Path root;
     private final String apiVersion;
     private final Duration drainTimeout;
     private final PluginManifestReader reader = new PluginManifestReader();
+    private final PluginConfigManager configManager = new PluginConfigManager(reader);
     private final ClassLoader hostLoader;
     private final char[] keystorePassword;
     private PluginScanner scanner;
@@ -82,6 +94,7 @@ public final class PluginRuntime implements AutoCloseable {
     private PluginTrustStorage trustStorage;
     private PluginPackageStorage packageStorage;
     private PluginStorageRegistry storageRegistry;
+    private PluginStorageLock storageLock;
     private final DefaultPluginEventBus events = new DefaultPluginEventBus();
     private final DefaultExtensionRegistry extensions;
     private final TransformerInstaller installer;
@@ -97,6 +110,7 @@ public final class PluginRuntime implements AutoCloseable {
     private boolean startupPending;
     private boolean startupHandled;
     private boolean closed;
+
 
     public PluginRuntime(Path pluginsDirectory, Class<?> hostAnchor, String apiVersion, char[] keystorePassword) {
         this(pluginsDirectory, hostAnchor, apiVersion, Duration.ofSeconds(15), keystorePassword, PluginLogSink.noop());
@@ -186,6 +200,7 @@ public final class PluginRuntime implements AutoCloseable {
      * 初始化插件分发包及密钥持久化组件。
      */
     private void initializeStorage() throws IOException {
+        storageLock = PluginStorageLock.acquire(root);
         CryptoRegistry cryptoRegistry = CryptoRegistry.createDefault();
         keyCodec = new PluginKeyCodec(cryptoRegistry);
         keyStorage = new PluginKeyStorage(root, keystorePassword);
@@ -195,22 +210,38 @@ public final class PluginRuntime implements AutoCloseable {
         storageRegistry = new PluginStorageRegistry(root);
         loader = new PluginLoader(hostLoader, packageManager);
         scanner = new PluginScanner(storageRegistry, packageStorage, loader);
+        List<Path> orphanPackages = packageStorage.findOrphanPackages(storageRegistry.list());
+        if (!orphanPackages.isEmpty()) {
+            System.getLogger(PluginRuntime.class.getName()).log(System.Logger.Level.WARNING, "检测到未被注册表引用的QYP文件，数量: {0}", orphanPackages.size());
+        }
     }
 
     /**
      * 释放插件持久化存储组件。
      */
     private void closeStorage() {
-        if (keyStorage != null) {
-            keyStorage.close();
+        try {
+            if (keyStorage != null) {
+                keyStorage.close();
+            }
+        } finally {
+            scanner = null;
+            loader = null;
+            packageStorage = null;
+            storageRegistry = null;
+            trustStorage = null;
+            keyStorage = null;
+            keyCodec = null;
+            if (storageLock != null) {
+                try {
+                    storageLock.close();
+                } catch (IOException e) {
+                    throw new PluginRuntimeException(PluginRuntimeErrorCode.STORAGE_CLOSE_FAILED, e);
+                } finally {
+                    storageLock = null;
+                }
+            }
         }
-        scanner = null;
-        loader = null;
-        packageStorage = null;
-        storageRegistry = null;
-        trustStorage = null;
-        keyStorage = null;
-        keyCodec = null;
     }
 
 
@@ -586,6 +617,7 @@ public final class PluginRuntime implements AutoCloseable {
     }
 
 
+
     /**
      * 关闭插件运行时。
      * 不修改启用清单，下次启动恢复原先期望状态。
@@ -599,26 +631,42 @@ public final class PluginRuntime implements AutoCloseable {
             if (closed) {
                 return;
             }
+            Throwable failure = null;
             for (String id : List.copyOf(activationOrder).reversed()) {
+                PluginInstance instance = requirePlugin(id);
                 try {
-                    stop(requirePlugin(id));
+                    stop(instance);
                 } catch (Exception | LinkageError e) {
-                    throw wrapOperationFailure(PluginRuntimeErrorCode.PLUGIN_SHUTDOWN_FAILED, e);
+                    failure = append(failure, e);
+                    if (instance.activation != null) {
+                        throw wrapOperationFailure(PluginRuntimeErrorCode.PLUGIN_SHUTDOWN_FAILED, failure);
+                    }
                 }
             }
-            if (installer.isInstalled() && !installer.uninstall()) {
-                throw new PluginRuntimeException(PluginRuntimeErrorCode.TRANSFORMER_UNINSTALL_FAILED);
+            try {
+                if (installer.isInstalled() && !installer.uninstall()) {
+                    throw new PluginRuntimeException(PluginRuntimeErrorCode.TRANSFORMER_UNINSTALL_FAILED);
+                }
+            } catch (RuntimeException | LinkageError e) {
+                failure = append(failure, e);
+                throw wrapOperationFailure(PluginRuntimeErrorCode.PLUGIN_SHUTDOWN_FAILED, failure);
             }
-            closeStorage();
-            Arrays.fill(keystorePassword, '\0');
-            closed = true;
-            ACTIVE_RUNTIME.compareAndSet(this, null);
+            try {
+                closeStorage();
+            } catch (RuntimeException e) {
+                failure = append(failure, e);
+            } finally {
+                Arrays.fill(keystorePassword, '\0');
+                closed = true;
+                ACTIVE_RUNTIME.compareAndSet(this, null);
+            }
+            if (failure != null) {
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_SHUTDOWN_FAILED, failure);
+            }
         } finally {
             managementLock.unlock();
         }
     }
-
-
 
     @Override
     public void close() {
@@ -635,20 +683,17 @@ public final class PluginRuntime implements AutoCloseable {
     private void prepareInternal(PluginInstance instance) throws Exception {
         checkApi(instance.manifest);
         Path dataDirectory = resolveDataDirectory(instance.id());
-        Map<String, Object> config = new LinkedHashMap<>(instance.manifest.defaultConfig());
-        try {
-            config.putAll(reader.readConfig(dataDirectory.resolve("config.yml")));
-        } catch (IOException e) {
-            throw new PluginRuntimeException(PluginRuntimeErrorCode.PLUGIN_CONFIG_READ_FAILED, e);
-        }
-        PluginLoader.Prepared prepared = loader.prepare(instance.jar, instance.manifest);
+        PluginConfigSnapshot snapshot = configManager.initialize(dataDirectory, instance.manifest.defaultConfig());
+        Map<String, Object> config = snapshot.effectiveConfig();
+        PluginApiImports imports = resolveApiImports(instance);
+        PluginLoader.Prepared prepared = loader.prepare(instance.jar, instance.manifest, imports);
         String token = UUID.randomUUID().toString();
         CallbackGate gate = new CallbackGate(prepared.classLoader());
         var context = new DefaultPluginContext(
                 token,
                 instance.manifest.pluginMeta(),
                 new DefaultPluginLogger(instance.id(), instance.manifest.pluginMeta().version(), logPublisher),
-                new DefaultPluginConfig(config), gate, events, extensions);
+                new DefaultPluginConfig(config), gate, events, extensions, prepared.classLoader());
         try {
             coordinator.add(token, context, gate, prepared.patches());
             instance.activation = new PluginInstance.Activation(token, prepared, gate, context);
@@ -1115,4 +1160,118 @@ public final class PluginRuntime implements AutoCloseable {
             return executeLogged(meta, type, operationName, operation);
         });
     }
+
+
+    /**
+     * 获取插件配置快照。
+     *
+     * @param pluginId 插件ID
+     * @return 插件配置快照
+     */
+    public PluginConfigSnapshot getConfig(String pluginId) {
+        return manage(() -> {
+            requireOperational();
+            PluginInstance instance = requirePlugin(pluginId);
+            PluginConfigSnapshot snapshot = configManager.read(resolveDataDirectory(pluginId), instance.manifest.defaultConfig());
+            if (instance.activation == null) {
+                return snapshot;
+            }
+            return new PluginConfigSnapshot(
+                    snapshot.defaultConfig(),
+                    snapshot.customConfig(),
+                    instance.activation.context.getConfig().getValues());
+        });
+    }
+
+
+    /**
+     * 局部更新插件配置。
+     *
+     * @param pluginId 插件ID
+     * @param changes 待更新配置
+     * @return 更新后的配置快照
+     */
+    public PluginConfigSnapshot updateConfig(String pluginId, Map<String, Object> changes) {
+        return executeConfigOperation(pluginId, "更新插件配置", PluginConfigChangedEvent.ChangeType.UPDATE, (directory, defaults) -> configManager.update(directory, defaults, changes));
+    }
+
+    /**
+     * 整体替换插件用户配置。
+     *
+     * @param pluginId 插件ID
+     * @param custom 用户配置
+     * @return 替换后的配置快照
+     */
+    public PluginConfigSnapshot replaceConfig(String pluginId, Map<String, Object> custom) {
+        return executeConfigOperation(pluginId, "替换插件配置", PluginConfigChangedEvent.ChangeType.REPLACE, (directory, defaults) -> configManager.replace(directory, defaults, custom));
+    }
+
+
+    /**
+     * 恢复插件默认配置。
+     *
+     * @param pluginId 插件ID
+     * @return 重置后的配置快照
+     */
+    public PluginConfigSnapshot resetConfig(String pluginId) {
+        return executeConfigOperation(pluginId, "重置插件配置", PluginConfigChangedEvent.ChangeType.RESET, configManager::reset);
+    }
+
+
+    /**
+     * 重新读取磁盘上的插件配置。
+     *
+     * @param pluginId 插件ID
+     * @return 重新加载后的配置快照
+     */
+    public PluginConfigSnapshot reloadConfig(String pluginId) {
+        return executeConfigOperation(pluginId, "重新加载插件配置", PluginConfigChangedEvent.ChangeType.RELOAD, configManager::read);
+    }
+
+    private PluginConfigSnapshot executeConfigOperation(String pluginId, String operationName, PluginConfigChangedEvent.ChangeType changeType, ConfigOperation operation) {
+        return manageLogged(pluginId, PluginLogType.CONFIG_UPDATE, operationName, () -> {
+                    requireOperational();
+                    PluginInstance instance = requirePlugin(pluginId);
+                    Path directory = resolveDataDirectory(instance.id());
+                    PluginConfigSnapshot snapshot = operation.execute(directory, instance.manifest.defaultConfig());
+                    applyConfig(instance, snapshot, changeType);
+                    return snapshot;
+                });
+    }
+
+    private void applyConfig(PluginInstance instance, PluginConfigSnapshot snapshot, PluginConfigChangedEvent.ChangeType changeType) {
+        var activation = instance.activation;
+        if (activation == null) {
+            return;
+        }
+        DefaultPluginConfig config = (DefaultPluginConfig) activation.context.getConfig();
+        boolean changed = configManager.apply(config, snapshot);
+        if (!changed || instance.state != PluginState.ENABLED) {
+            return;
+        }
+        events.publishTo(activation.token, new PluginConfigChangedEvent(instance.id(), changeType, OffsetDateTime.now()));
+    }
+
+
+    /**
+     * 解析当前插件直接依赖的API导出关系.
+     * @param instance 当前插件实例
+     * @return API导入管理器
+     */
+    private PluginApiImports resolveApiImports(PluginInstance instance) {
+        List<PluginApiExport> imports = new ArrayList<>();
+        for (String id : instance.manifest.dependencies().keySet().stream().sorted().toList()) {
+            PluginInstance dependency = checkDependency(instance, id);
+            if (dependency.activation == null) {
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.DEPENDENCY_NOT_ENABLED, "依赖插件尚未准备: " + id);
+            }
+            var classLoader = dependency.activation.prepared.classLoader();
+            if (classLoader.isClosed()) {
+                throw new PluginRuntimeException(PluginRuntimeErrorCode.DEPENDENCY_NOT_ENABLED, "依赖插件类加载器已关闭: " + id);
+            }
+            imports.add(new PluginApiExport(id, classLoader, dependency.manifest.exports()));
+        }
+        return new PluginApiImports(imports);
+    }
+
 }

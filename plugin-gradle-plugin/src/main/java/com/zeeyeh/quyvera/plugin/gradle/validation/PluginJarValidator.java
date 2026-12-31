@@ -8,8 +8,10 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
+import java.util.jar.Manifest;
 
 /**
  * 插件JAR构建产物校验器。
@@ -19,11 +21,13 @@ import java.util.jar.JarFile;
 public final class PluginJarValidator {
 
     private static final List<String> FORBIDDEN_PREFIXES = List.of(
-            "com/zeeyeh/quyvera/plugin/sdk/",
-            "com/zeeyeh/quyvera/plugin/runtime/",
-            "com/zeeyeh/quyvera/plugin/weaver/",
-            "com/zeeyeh/quyvera/plugin/pkg/",
-            "com/zeeyeh/quyvera/plugin/gradle/"
+            "java/",
+            "javax/",
+            "jdk/",
+            "sun/",
+            "com/sun/",
+            "com/zeeyeh/quyvera/",
+            "org/objectweb/asm/"
     );
 
     private static final Set<String> FORBIDDEN_FILES = Set.of(
@@ -44,6 +48,8 @@ public final class PluginJarValidator {
         validateFile(file);
         try (JarFile jarFile = new JarFile(file.toFile())) {
             validateEntries(jarFile);
+            validateExpandedSize(jarFile);
+            validateJavaManifest(jarFile);
             validateManifest(jarFile, manifestFile);
             validateClass(jarFile, mainClass);
             for (String provider : patchProviders) {
@@ -68,6 +74,32 @@ public final class PluginJarValidator {
         }
     }
 
+    private static void validateJavaManifest(JarFile jarFile) throws IOException {
+        Manifest manifest = jarFile.getManifest();
+        if (manifest == null) {
+            return;
+        }
+        Attributes attributes = manifest.getMainAttributes();
+        if (attributes.getValue(Attributes.Name.CLASS_PATH) != null) {
+            throw new GradleException("插件JAR不支持Manifest Class-Path");
+        }
+        if ("true".equalsIgnoreCase(attributes.getValue("Multi-Release"))) {
+            throw new GradleException("插件JAR不支持Multi-Release");
+        }
+        if (isSealed(attributes)) {
+            throw new GradleException("插件JAR不支持密封包");
+        }
+        for (Attributes entry : manifest.getEntries().values()) {
+            if (isSealed(entry)) {
+                throw new GradleException("插件JAR不支持密封包");
+            }
+        }
+    }
+
+    private static boolean isSealed(Attributes attributes) {
+        return "true".equalsIgnoreCase(attributes.getValue(Attributes.Name.SEALED));
+    }
+
     private static void validateEntries(JarFile jarFile) {
         Set<String> names = new HashSet<>();
         Enumeration<JarEntry> entries = jarFile.entries();
@@ -81,33 +113,68 @@ public final class PluginJarValidator {
                 throw new GradleException("插件JAR条目数量超过限制");
             }
             validateEntryName(name);
+            if (name.startsWith("META-INF/versions/")) {
+                throw new GradleException("Quyvera暂不支持Multi-Release JAR");
+            }
             if (!entry.isDirectory()) {
                 validateForbiddenEntry(name);
             }
         }
     }
 
+    private static void validateExpandedSize(JarFile jarFile) throws IOException {
+        long totalSize = 0;
+        byte[] buffer = new byte[8192];
+        Enumeration<JarEntry> entries = jarFile.entries();
+        while (entries.hasMoreElements()) {
+            JarEntry entry = entries.nextElement();
+            long maximumSize = Math.min(
+                    QypConstants.MAX_JAR_ENTRY_SIZE,
+                    QypConstants.MAX_JAR_EXPANDED_SIZE - totalSize);
+            if (QypConstants.PLUGIN_MANIFEST_FILE.equals(entry.getName()) || JarFile.MANIFEST_NAME.equals(entry.getName())) {
+                maximumSize = Math.min(maximumSize, QypConstants.MAX_MANIFEST_SIZE);
+            }
+            if (entry.isDirectory()) {
+                maximumSize = 0;
+            }
+            if (entry.getSize() > maximumSize) {
+                throw new GradleException("JAR条目声明大小超过限制：" + entry.getName());
+            }
+            long entrySize = 0;
+            try (InputStream input = jarFile.getInputStream(entry)) {
+                int length;
+                while ((length = input.read(buffer)) != -1) {
+                    entrySize += length;
+                    if (entrySize > maximumSize) {
+                        throw new GradleException("JAR条目解压大小超过限制：" + entry.getName());
+                    }
+                }
+            }
+            totalSize += entrySize;
+        }
+    }
     private static void validateEntryName(String name) {
-        if (name.isBlank() || name.startsWith("/") || name.contains("\\") || name.contains(":") || name.contains("\0")) {
+        if (name == null || name.isBlank() || name.startsWith("/") || name.contains("\\") || name.contains(":") || name.contains("\0") || name.length() > QypConstants.MAX_JAR_ENTRY_NAME_LENGTH) {
             throw new GradleException("非法JAR条目：" + name);
         }
-        for (String segment : name.split("/")) {
-            if ("..".equals(segment) || ".".equals(segment)) {
-                throw new GradleException("非法JAR条目：" + name);
+        String path = name.endsWith("/") ? name.substring(0, name.length() - 1) : name;
+        for (String segment : path.split("/", -1)) {
+            if (segment.isEmpty() || ".".equals(segment) || "..".equals(segment)) {
+                throw new GradleException("非法JAR条目路径：" + name);
             }
         }
     }
 
     private static void validateForbiddenEntry(String name) {
-        String normalized = normalizeClassEntry(name);
-
-        for (String prefix : FORBIDDEN_PREFIXES) {
-            if (normalized.startsWith(prefix)) {
-                throw new GradleException("插件不允许打包宿主框架类：" + name);
+        if (name.endsWith(".class")) {
+            for (String prefix : FORBIDDEN_PREFIXES) {
+                if (name.startsWith(prefix)) {
+                    throw new GradleException("插件不允许打包宿主保留类：" + name);
+                }
             }
         }
-        String fileName = normalized.substring(normalized.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
-        if (FORBIDDEN_FILES.contains(fileName) || normalized.startsWith(".quyvera/keys/")) {
+        String fileName = name.substring(name.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
+        if (FORBIDDEN_FILES.contains(fileName) || name.startsWith(".quyvera/keys/")) {
             throw new GradleException("插件JAR中包含敏感密钥文件：" + name);
         }
     }

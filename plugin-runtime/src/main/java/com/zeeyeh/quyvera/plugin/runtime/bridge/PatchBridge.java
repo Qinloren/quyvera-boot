@@ -15,9 +15,13 @@ import java.util.concurrent.ConcurrentHashMap;
  * @date 2026/12/30 13:09
  */
 public final class PatchBridge {
-    private record Activation(PluginContext context, CallbackGate gate, ClassLoader hostLoader,
-        Map<String, PatchHandler> handlers) {
+    private record Activation(PluginContext context, CallbackGate gate, ClassLoader hostLoader, Map<String, PatchHandler> handlers) {
     }
+
+    private record PatchIdentity(String activationId, String patchId) {
+    }
+
+    private static final ThreadLocal<Set<PatchIdentity>> ACTIVE_PATCHES = ThreadLocal.withInitial(HashSet::new);
 
     private static final Map<String, Activation> ACTIVATIONS = new ConcurrentHashMap<>();
     private PatchBridge() {
@@ -58,6 +62,13 @@ public final class PatchBridge {
         if (lease == null) {
             return PatchDecision.continueExecution();
         }
+        PatchIdentity identity = new PatchIdentity(activationId, patchId);
+        Set<PatchIdentity> activePatches = ACTIVE_PATCHES.get();
+
+        if (!activePatches.add(identity)) {
+            lease.close();
+            return PatchDecision.continueExecution();
+        }
         try (lease) {
             TransformPosition where = TransformPosition.values()[position];
             MethodType targetType = MethodType.fromMethodDescriptorString(targetMethodDescriptor,
@@ -87,6 +98,12 @@ public final class PatchBridge {
             return decision;
         } catch (Exception e) {
             throw new IllegalStateException("Patch执行失败: " + activation.context().getPluginId() + ":" + patchId, e);
+        } finally {
+            activePatches.remove(identity);
+
+            if (activePatches.isEmpty()) {
+                ACTIVE_PATCHES.remove();
+            }
         }
     }
 

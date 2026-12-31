@@ -8,26 +8,6 @@ package com.zeeyeh.quyvera.plugin.runtime.constant;
 public final class MemoryJarConstants {
 
     /**
-     * 最大JAR条目数量。
-     */
-    public static final int MAX_ENTRY_COUNT = 100_000;
-
-    /**
-     * 单个归档条目最大字节数。
-     */
-    public static final long MAX_ENTRY_SIZE = 32L * 1024 * 1024;
-
-    /**
-     * JAR解压后最大数据总量。
-     */
-    public static final long MAX_EXPANDED_SIZE = 256L * 1024 * 1024;
-
-    /**
-     * 最大归档条目名称长度。
-     */
-    public static final int MAX_ENTRY_NAME_LENGTH = 1024;
-
-    /**
      * Java类文件后缀。
      */
     public static final String CLASS_SUFFIX = ".class";

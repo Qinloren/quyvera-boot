@@ -90,6 +90,13 @@ public abstract class QuyveraPluginExtension {
      */
     public abstract Property<String> getSdkDependency();
 
+    /**
+     * 插件对外导出的API包.
+     *
+     * @return 导出包列表
+     */
+    public abstract ListProperty<String> getExports();
+
     public EncryptionExtension getEncryption() {
         return encryption;
     }

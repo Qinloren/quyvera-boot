@@ -16,9 +16,12 @@ import org.gradle.api.tasks.TaskAction;
 import org.gradle.api.tasks.UntrackedTask;
 
 import javax.crypto.SecretKey;
+import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.security.KeyPair;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -57,9 +60,7 @@ public abstract class GeneratePluginKeysTask extends DefaultTask {
             PluginKeyCodec codec = new PluginKeyCodec(registry);
             SecretKey encryptionKey = generator.generateEncryptionKey(getEncryptionVersion().get());
             KeyPair signingKeyPair = generator.generateSigningKeyPair(getSignatureVersion().get());
-            PluginKeyFileUtil.writeKey(encryptionFile, encryptionKey, codec);
-            PluginKeyFileUtil.writeKey(privateFile, signingKeyPair.getPrivate(), codec);
-            PluginKeyFileUtil.writeKey(publicFile, signingKeyPair.getPublic(), codec);
+            writeKeys(encryptionFile, privateFile, publicFile, encryptionKey, signingKeyPair, codec);
             getLogger().lifecycle("Quyvera插件密钥生成完成");
             getLogger().lifecycle("加密密钥文件：{}", encryptionFile);
             getLogger().lifecycle("签名私钥文件：{}", privateFile);
@@ -77,8 +78,33 @@ public abstract class GeneratePluginKeysTask extends DefaultTask {
             throw new GradleException("密钥输出路径不能重复");
         }
         for (Path file : normalized) {
-            if (Files.exists(file)) {
+            if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
                 throw new GradleException("密钥文件已经存在，禁止覆盖：" + file);
+            }
+        }
+    }
+
+    private void writeKeys(Path encryptionFile, Path privateFile, Path publicFile, SecretKey encryptionKey, KeyPair signingKeyPair, PluginKeyCodec codec) {
+        List<Path> createdFiles = new ArrayList<>();
+        try {
+            PluginKeyFileUtil.writeKey(encryptionFile, encryptionKey, codec);
+            createdFiles.add(encryptionFile);
+            PluginKeyFileUtil.writeKey(privateFile, signingKeyPair.getPrivate(), codec);
+            createdFiles.add(privateFile);
+            PluginKeyFileUtil.writeKey(publicFile, signingKeyPair.getPublic(), codec);
+            createdFiles.add(publicFile);
+        } catch (RuntimeException e) {
+            rollbackKeys(createdFiles, e);
+            throw e;
+        }
+    }
+
+    private void rollbackKeys(List<Path> files, Throwable failure) {
+        for (Path file : files.reversed()) {
+            try {
+                Files.deleteIfExists(file);
+            } catch (IOException | RuntimeException e) {
+                failure.addSuppressed(e);
             }
         }
     }

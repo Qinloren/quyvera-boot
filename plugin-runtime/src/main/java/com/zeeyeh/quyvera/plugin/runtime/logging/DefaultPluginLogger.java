@@ -75,16 +75,20 @@ public final class DefaultPluginLogger implements PluginLogger {
     }
 
     /**
-     * 输出原有JDK控制台日志。
+     * 输出经过清理的JDK控制台日志。
      */
     private void writeConsole(PluginLogLevel level, String message, Throwable throwable) {
         try {
             System.Logger.Level systemLevel = toSystemLevel(level);
+            if (!logger.isLoggable(systemLevel)) {
+                return;
+            }
             if (throwable == null) {
                 logger.log(systemLevel, message);
-            } else {
-                logger.log(systemLevel, message, throwable);
+                return;
             }
+            String stackTrace = PluginLogSanitizer.sanitizeStackTrace(throwable);
+            logger.log(systemLevel, message + System.lineSeparator() + stackTrace);
         } catch (RuntimeException | LinkageError ignored) {
             // 控制台日志故障不影响结构化日志发布。
         }

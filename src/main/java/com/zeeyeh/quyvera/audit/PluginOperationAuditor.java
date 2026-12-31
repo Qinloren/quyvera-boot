@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.*;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
 /**
@@ -32,6 +33,7 @@ public class PluginOperationAuditor {
     private static final int MAX_STACK_TRACE_LENGTH = 65536;
     private static final int MAX_ERROR_NODES = 12;
     private final PluginLogService pluginLogService;
+    private final AtomicLong auditFailureCount = new AtomicLong();
 
     public PluginOperationAuditor(PluginLogService pluginLogService) {
         this.pluginLogService = pluginLogService;
@@ -89,8 +91,18 @@ public class PluginOperationAuditor {
             if (failure != null && failure != logFailure) {
                 failure.addSuppressed(logFailure);
             }
+            auditFailureCount.incrementAndGet();
             log.error("插件审计日志写入失败，pluginId={}, type={}, traceId={}, errorType={}", context.getPluginId(), context.getType(), context.getTraceId(), logFailure.getClass().getName());
         }
+    }
+
+    /**
+     * 获取管理操作审计写入失败次数。
+     *
+     * @return 累计失败次数
+     */
+    public long getAuditFailureCount() {
+        return auditFailureCount.get();
     }
 
     /**

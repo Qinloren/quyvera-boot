@@ -38,8 +38,31 @@ public final class DefaultPluginEventBus implements PluginEventPublisher {
 
     @Override
     public void publish(PluginEvent event) {
+        dispatch(null, event);
+    }
+
+    /**
+     * 向指定插件激活实例发布事件。
+     *
+     * @param owner 插件激活ID
+     * @param event 插件事件
+     */
+    public void publishTo(String owner, PluginEvent event) {
+        Objects.requireNonNull(owner, "插件激活ID不能为空");
+        dispatch(owner, event);
+    }
+
+    /**
+     * 分发插件事件。
+     * @param owner 目标激活ID，null表示广播
+     * @param event 插件事件
+     */
+    private void dispatch(String owner, PluginEvent event) {
         Objects.requireNonNull(event);
         for (Subscription<?> entry : subscriptions) {
+            if (owner != null && !owner.equals(entry.owner())) {
+                continue;
+            }
             if (!entry.type().isInstance(event)) {
                 continue;
             }
@@ -49,7 +72,7 @@ public final class DefaultPluginEventBus implements PluginEventPublisher {
             }
             try (lease) {
                 entry.fire(event);
-            } catch (Throwable e) {
+            } catch (RuntimeException | LinkageError e) {
                 logger.log(System.Logger.Level.ERROR, "插件事件回调失败: " + entry.owner(), e);
             }
         }

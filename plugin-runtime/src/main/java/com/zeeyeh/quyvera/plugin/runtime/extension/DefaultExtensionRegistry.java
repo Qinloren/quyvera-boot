@@ -1,6 +1,7 @@
 package com.zeeyeh.quyvera.plugin.runtime.extension;
 
 import com.zeeyeh.quyvera.plugin.runtime.lifecycle.CallbackGate;
+import com.zeeyeh.quyvera.plugin.runtime.loader.MemoryPluginClassLoader;
 import com.zeeyeh.quyvera.plugin.sdk.extension.ExtensionPoint;
 
 import java.lang.reflect.InvocationTargetException;
@@ -28,21 +29,30 @@ public final class DefaultExtensionRegistry {
         this.hostLoader = hostLoader;
     }
 
-    public <T extends ExtensionPoint> void register(String owner, CallbackGate gate, Class<T> type, T extension) {
+
+    /**
+     * 注册插件扩展实现.
+     *
+     * @param owner 插件激活ID
+     * @param gate 回调门
+     * @param ownerLoader 注册者类加载器
+     * @param type 扩展接口
+     * @param extension 扩展实现
+     * @param <T> 扩展类型
+     */
+    public <T extends ExtensionPoint> void register(String owner, CallbackGate gate, MemoryPluginClassLoader ownerLoader, Class<T> type, T extension) {
+        Objects.requireNonNull(owner);
+        Objects.requireNonNull(gate);
+        Objects.requireNonNull(ownerLoader);
         Objects.requireNonNull(type);
         Objects.requireNonNull(extension);
-        if (!type.isInterface() || !Modifier.isPublic(type.getModifiers()) || !type.isInstance(extension)) {
+        if (!type.isInterface() || !Modifier.isPublic(type.getModifiers()) || !ExtensionPoint.class.isAssignableFrom(type) || !type.isInstance(extension)) {
             throw new IllegalArgumentException("扩展点必须为公共接口，且实现类型匹配");
         }
-        try {
-            if (Class.forName(type.getName(), false, hostLoader) != type) {
-                throw new IllegalArgumentException("扩展接口必须由宿主共享");
-            }
-        } catch (ClassNotFoundException e) {
-            throw new IllegalArgumentException("扩展接口对宿主不可见", e);
-        }
+        validateApiType(ownerLoader, type);
         entries.put(sequence.incrementAndGet(), new Entry(owner, gate, type, extension));
     }
+
 
     public void removeOwner(String owner) {
         entries.entrySet().removeIf(e -> e.getValue().owner().equals(owner));
@@ -79,5 +89,34 @@ public final class DefaultExtensionRegistry {
                 throw e.getCause();
             }
         }));
+    }
+
+
+    /**
+     * 校验插件是否有权使用指定扩展接口.
+     * @param ownerLoader 当前插件类加载器
+     * @param type 扩展接口
+     */
+    public void validateApiType(MemoryPluginClassLoader ownerLoader, Class<?> type) {
+        Objects.requireNonNull(ownerLoader);
+        Objects.requireNonNull(type);
+        if (!type.isInterface() || !Modifier.isPublic(type.getModifiers()) || !ExtensionPoint.class.isAssignableFrom(type)) {
+            throw new IllegalArgumentException("非法扩展接口类型");
+        }
+        if (isHostType(type)) {
+            return;
+        }
+        if (ownerLoader.canAccessApiType(type)) {
+            return;
+        }
+        throw new IllegalArgumentException("扩展接口未导出或未声明对应插件依赖: " + type.getName());
+    }
+
+    private boolean isHostType(Class<?> type) {
+        try {
+            return Class.forName(type.getName(), false, hostLoader) == type;
+        } catch (ClassNotFoundException e) {
+            return false;
+        }
     }
 }

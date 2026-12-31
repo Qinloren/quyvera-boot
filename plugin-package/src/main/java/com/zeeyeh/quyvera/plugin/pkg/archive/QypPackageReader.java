@@ -104,11 +104,10 @@ public final class QypPackageReader {
      */
     private void verifyPayload(QypManifest manifest, QypArchive archive) {
         QypPayload payload = manifest.payload();
-        byte[] data = archive.getEntry(payload.file());
-        if (data.length != payload.size()) {
+        if (archive.getEntrySize(payload.file()) != payload.size()) {
             throw new QypPackageException(QypErrorCode.PAYLOAD_LENGTH_MISMATCH);
         }
-        if (!DigestUtil.verifySha256(data, payload.sha256())) {
+        if (!archive.verifyEntrySha256(payload.file(), payload.sha256())) {
             throw new QypPackageException(QypErrorCode.PAYLOAD_DIGEST_MISMATCH);
         }
     }

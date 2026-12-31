@@ -12,7 +12,22 @@ public final class PluginLogContext {
     private PluginLogContext() {
     }
 
+    /**
+     * 插件日志链路上下文.
+     *
+     * @param traceId 链路Id
+     * @param operatorId 操作者Id
+     */
     public record Context(String traceId, Long operatorId) {
+
+        public Context {
+            if (traceId != null && (traceId.isBlank() || traceId.length() > 64)) {
+                throw new IllegalArgumentException("日志链路Id不合法");
+            }
+            if (operatorId != null && operatorId <= 0) {
+                throw new IllegalArgumentException("日志操作者Id不合法");
+            }
+        }
     }
 
     /**

@@ -79,21 +79,32 @@ public final class PluginLoader {
         }
     }
 
+    public Prepared prepare(Path packagePath, PluginManifest manifest) throws Exception {
+        if (!manifest.dependencies().isEmpty()) {
+            throw new IllegalArgumentException("依赖插件必须提供API导入关系");
+        }
+        return prepare(packagePath, manifest, PluginApiImports.empty());
+    }
+
     /**
-     * 准备插件内存类加载器及转换规则。
+     * 准备插件内存类加载器及转换规则.
+     *
      * @param packagePath 加密QYP分发包路径
      * @param manifest 已发现的插件描述信息
+     * @param imports 插件API导入关系
      * @return 插件加载准备结果
      * @throws Exception 插件准备失败
      */
-    public Prepared prepare(Path packagePath, PluginManifest manifest) throws Exception {
+    public Prepared prepare(Path packagePath, PluginManifest manifest, PluginApiImports imports) throws Exception {
         Objects.requireNonNull(manifest, "插件描述信息不能为空");
+        Objects.requireNonNull(imports, "插件API导入关系不能为空");
         PreparedPluginPackage preparedPackage = packagePreparer.prepare(packagePath);
         MemoryPluginClassLoader loader = preparedPackage.classLoader();
         try {
             PluginManifest verifiedManifest = readVerifiedManifest(preparedPackage);
             validateManifest(manifest, verifiedManifest);
             validateOwnEntries(loader, verifiedManifest);
+            loader.configureApi(verifiedManifest.exports(), imports);
             List<PatchDefinition> patches = preparePatches(loader, verifiedManifest);
             return new Prepared(loader, verifiedManifest, patches);
         } catch (Exception | Error e) {
@@ -105,6 +116,7 @@ public final class PluginLoader {
             throw e;
         }
     }
+
 
     /**
      * 实例化插件主类。
@@ -151,6 +163,9 @@ public final class PluginLoader {
         }
         if (!expected.defaultConfig().equals(actual.defaultConfig())) {
             throw new PluginRuntimeException(PluginRuntimeErrorCode.DEFAULT_CONFIG_CHANGED);
+        }
+        if (!expected.exports().equals(actual.exports())) {
+            throw new PluginRuntimeException(PluginRuntimeErrorCode.API_EXPORT_DECLARATION_CHANGED);
         }
     }
 

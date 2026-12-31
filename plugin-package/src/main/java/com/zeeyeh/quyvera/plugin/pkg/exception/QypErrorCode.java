@@ -46,6 +46,7 @@ public enum QypErrorCode {
     KEY_EXPORT_UNSUPPORTED("当前插件密钥不支持导出"),
     KEY_ENCODED_EMPTY("插件密钥编码数据为空"),
     KEY_BASE64_INVALID("插件密钥Base64编码不合法"),
+    KEY_ENCODED_SIZE_EXCEEDED("密钥编码数据长度超过限制"),
     ENCRYPTION_KEY_GENERATION_FAILED("插件加密密钥生成失败"),
     ENCRYPTION_KEY_LENGTH_INVALID("插件加密密钥长度不合法"),
     ENCRYPTION_KEY_ALGORITHM_INVALID("插件加密密钥算法不合法"),
@@ -81,6 +82,8 @@ public enum QypErrorCode {
     MANIFEST_AUTHORS_INVALID("插件作者信息不合法"),
     MANIFEST_ID_INVALID("插件或密钥ID格式不合法"),
     MANIFEST_DIGEST_INVALID("插件文件摘要格式不合法"),
+    ENCRYPTION_KEY_ALREADY_REGISTERED("插件解密密钥已注册"),
+    TRUSTED_KEY_ALREADY_REGISTERED("插件可信签名公钥已注册"),
     ;
 
     private final String message;

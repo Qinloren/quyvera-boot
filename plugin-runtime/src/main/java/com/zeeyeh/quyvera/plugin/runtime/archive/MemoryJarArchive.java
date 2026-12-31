@@ -2,7 +2,6 @@ package com.zeeyeh.quyvera.plugin.runtime.archive;
 
 import com.zeeyeh.quyvera.plugin.runtime.constant.MemoryJarConstants;
 
-import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.util.*;
 
@@ -70,7 +69,7 @@ public final class MemoryJarArchive implements AutoCloseable {
         if (data == null) {
             return null;
         }
-        return new ByteArrayInputStream(data.clone());
+        return new ClearableByteArrayInputStream(data.clone());
     }
 
     /**

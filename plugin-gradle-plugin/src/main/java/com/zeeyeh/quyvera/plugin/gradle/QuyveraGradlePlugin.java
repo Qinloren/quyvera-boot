@@ -81,6 +81,7 @@ public final class QuyveraGradlePlugin implements Plugin<Project> {
         extension.getDefaultConfig().convention(Map.of());
         extension.getResourcesDirectory().convention(layout.getProjectDirectory().dir("src/main/qyp"));
         extension.getOutputDirectory().convention(layout.getBuildDirectory().dir(GradlePluginConstants.DISTRIBUTION_DIRECTORY));
+        extension.getExports().convention(List.of());
     }
 
     /**
@@ -146,6 +147,7 @@ public final class QuyveraGradlePlugin implements Plugin<Project> {
                     task.getDependencies().set(extension.getDependencies());
                     task.getDefaultConfig().set(extension.getDefaultConfig());
                     task.getOutputDirectory().set(project.getLayout().getBuildDirectory().dir(GradlePluginConstants.GENERATED_RESOURCES_DIRECTORY));
+                    task.getExports().set(extension.getExports());
                 }
         );
     }

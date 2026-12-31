@@ -61,13 +61,16 @@ public abstract class GeneratePluginManifestTask extends DefaultTask {
     @Input
     public abstract MapProperty<String, Object> getDefaultConfig();
 
+    @Input
+    public abstract ListProperty<String> getExports();
+
     @OutputDirectory
     public abstract DirectoryProperty getOutputDirectory();
 
     @TaskAction
     public void generate() {
         PluginMeta meta = createMeta();
-        Map<String, Object> manifest = PluginMetadataUtil.createManifest(meta, getPatchProviders().get(), getDependencies().get(), getDefaultConfig().get());
+        Map<String, Object> manifest = PluginMetadataUtil.createManifest(meta, getPatchProviders().get(), getDependencies().get(), getDefaultConfig().get(), getExports().get());
         Path directory = getOutputDirectory().get().getAsFile().toPath();
         Path output = directory.resolve(QypConstants.PLUGIN_MANIFEST_FILE);
         writeManifest(output, manifest);
@@ -85,9 +88,13 @@ public abstract class GeneratePluginManifestTask extends DefaultTask {
         options.setPrettyFlow(true);
         Yaml yaml = new Yaml(options);
         String content = yaml.dump(manifest);
+        byte[] data = content.getBytes(StandardCharsets.UTF_8);
+        if (data.length > QypConstants.MAX_MANIFEST_SIZE) {
+            throw new GradleException("插件描述文件超过大小限制");
+        }
         try {
             Files.createDirectories(file.getParent());
-            Files.writeString(file, content, StandardCharsets.UTF_8);
+            Files.write(file, data);
         } catch (IOException e) {
             throw new GradleException("生成插件描述文件失败", e);
         }

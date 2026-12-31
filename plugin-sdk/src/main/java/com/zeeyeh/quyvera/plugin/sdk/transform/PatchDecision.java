@@ -1,5 +1,7 @@
 package com.zeeyeh.quyvera.plugin.sdk.transform;
 
+import java.util.Objects;
+
 /**
  * 插件转换处理结果.
  *
@@ -9,7 +11,10 @@ package com.zeeyeh.quyvera.plugin.sdk.transform;
 public record PatchDecision(Action action, Object value) {
 
     public PatchDecision {
-        java.util.Objects.requireNonNull(action);
+        Objects.requireNonNull(action);
+        if (action == Action.CONTINUE && value != null) {
+            throw new IllegalArgumentException("CONTINUE动作不能携带返回值");
+        }
     }
 
     /** 转换处理动作. */

@@ -25,6 +25,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
@@ -82,6 +83,7 @@ public class UnifiedExceptionHandler {
         );
     }
 
+
     @ExceptionHandler({
             ConstraintViolationException.class,
             IllegalArgumentException.class,
@@ -90,14 +92,9 @@ public class UnifiedExceptionHandler {
             HttpMessageNotReadableException.class,
             MissingServletRequestParameterException.class
     })
-    public ResponseEntity<Result<Void>> handleBadRequest(
-            Exception e
-    ) {
-        log.error("参数异常：{}", e.getMessage(), e);
-        return response(
-                HttpStatus.BAD_REQUEST,
-                "请求参数不合法"
-        );
+    public ResponseEntity<Result<Void>> handleBadRequest(Exception e) {
+        log.warn("请求参数校验失败，异常类型: {}", e.getClass().getSimpleName());
+        return response(HttpStatus.BAD_REQUEST, "请求参数不合法");
     }
 
     @ExceptionHandler({
@@ -173,6 +170,11 @@ public class UnifiedExceptionHandler {
                 )
                 .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .body(Result.error(e.getMessage()));
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<Result<Void>> handleMaxUploadSizeExceeded(MaxUploadSizeExceededException e) {
+        return response(HttpStatus.CONTENT_TOO_LARGE, "上传文件大小超过限制");
     }
 
     @ExceptionHandler(Exception.class)

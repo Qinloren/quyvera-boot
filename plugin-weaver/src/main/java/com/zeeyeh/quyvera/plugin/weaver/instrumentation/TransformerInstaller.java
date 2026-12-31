@@ -178,17 +178,33 @@ public final class TransformerInstaller {
         retransform(classes, generation);
     }
 
-
     private void retransform(List<Class<?>> classes, long generation) throws Exception {
         if (classes.isEmpty()) {
             return;
         }
-        for (Class<?> type : classes) {
-            if (!instrumentation.isModifiableClass(type)) {
-                throw new WeaverException(WeaverErrorCode.TARGET_CLASS_UNMODIFIABLE, "不可修改类: " + type.getName());
+        try {
+            for (Class<?> type : classes) {
+                if (!instrumentation.isModifiableClass(type)) {
+                    throw new WeaverException(WeaverErrorCode.TARGET_CLASS_UNMODIFIABLE, "不可修改类: " + type.getName());
+                }
+                transformer.clearOutcome(type.getName());
             }
-            transformer.clearOutcome(type.getName());
+            executeRetransformation(classes);
+            for (Class<?> type : classes) {
+                validateOutcome(type, generation);
+            }
+        } finally {
+            for (Class<?> type : classes) {
+                transformer.clearOutcome(type.getName());
+            }
         }
+    }
+
+    /**
+     * 执行JVM类重新转换并统一转换异常。
+     * @param classes 待转换的目标类
+     */
+    private void executeRetransformation(List<Class<?>> classes) {
         try {
             instrumentation.retransformClasses(classes.toArray(Class<?>[]::new));
         } catch (UnmodifiableClassException e) {
@@ -201,15 +217,6 @@ public final class TransformerInstaller {
             throw new WeaverException(WeaverErrorCode.TARGET_CLASS_LINKAGE_FAILED, e);
         } catch (RuntimeException e) {
             throw new WeaverException(WeaverErrorCode.RETRANSFORM_FAILED, e);
-        }
-        try {
-            for (Class<?> type : classes) {
-                validateOutcome(type, generation);
-            }
-        } finally {
-            for (Class<?> type : classes) {
-                transformer.clearOutcome(type.getName());
-            }
         }
     }
 
@@ -248,7 +255,11 @@ public final class TransformerInstaller {
     }
 
     public synchronized boolean uninstall() {
-        if (transformer == null) {return false;
+        if (transformer == null) {
+            return false;
+        }
+        if (broken) {
+            throw new WeaverException(WeaverErrorCode.WEAVER_BROKEN);
         }
         if (!registry.snapshot().all().isEmpty()) {
             throw new IllegalStateException("先清空转换规则再卸载Transformer");

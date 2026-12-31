@@ -32,6 +32,11 @@ public final class PluginStorageConstants {
 
     public static final int COPY_BUFFER_SIZE = 8192;
 
+    /**
+     * 插件密钥库最大文件大小。
+     */
+    public static final int MAX_KEYSTORE_SIZE = 16 * 1024 * 1024;
+
     private PluginStorageConstants() {
     }
 }

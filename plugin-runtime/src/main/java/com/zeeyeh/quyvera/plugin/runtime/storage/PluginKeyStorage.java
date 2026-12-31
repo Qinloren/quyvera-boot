@@ -7,6 +7,8 @@ import com.zeeyeh.quyvera.plugin.runtime.exception.PluginRuntimeException;
 import com.zeeyeh.quyvera.plugin.runtime.util.StorageFileUtil;
 
 import javax.crypto.SecretKey;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -144,26 +146,34 @@ public final class PluginKeyStorage implements PluginKeyProvider, AutoCloseable 
     }
 
     private KeyStore load() throws IOException {
-        if (!Files.isRegularFile(storageFile, LinkOption.NOFOLLOW_LINKS)) {
-            throw new IOException("插件密钥库不存在或不是普通文件");
-        }
-        try (InputStream input = Files.newInputStream(storageFile)) {
+        byte[] data = StorageFileUtil.readBytes(storageFile, PluginStorageConstants.MAX_KEYSTORE_SIZE);
+        try (InputStream input = new ByteArrayInputStream(data)) {
             KeyStore keyStore = KeyStore.getInstance(PluginStorageConstants.KEYSTORE_TYPE);
             keyStore.load(input, password);
             return keyStore;
         } catch (GeneralSecurityException e) {
             throw new IOException("插件密钥库读取失败", e);
+        } finally {
+            Arrays.fill(data, (byte) 0);
         }
     }
 
     private void save(KeyStore keyStore) throws IOException {
-        StorageFileUtil.writeAtomically(storageFile, output -> {
-            try {
-                keyStore.store(output, password);
-            } catch (GeneralSecurityException e) {
-                throw new IOException("插件密钥库持久化失败", e);
-            }
-        });
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try {
+            keyStore.store(output, password);
+        } catch (GeneralSecurityException e) {
+            throw new IOException("插件密钥库持久化失败", e);
+        }
+        if (output.size() > PluginStorageConstants.MAX_KEYSTORE_SIZE) {
+            throw new IOException("插件密钥库大小超过限制");
+        }
+        byte[] data = output.toByteArray();
+        try {
+            StorageFileUtil.writeAtomically(storageFile, data);
+        } finally {
+            Arrays.fill(data, (byte) 0);
+        }
     }
 
     private void validatePassword(char[] value) {

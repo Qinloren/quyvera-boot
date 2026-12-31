@@ -58,7 +58,11 @@ public abstract class QuyveraPlugin {
         return context;
     }
 
-    public PluginMeta getPluginMeta() {
+    /**
+     * 获取插件元数据.
+     * @return 插件元数据
+     */
+    public final PluginMeta getPluginMeta() {
         return pluginMeta;
     }
 }

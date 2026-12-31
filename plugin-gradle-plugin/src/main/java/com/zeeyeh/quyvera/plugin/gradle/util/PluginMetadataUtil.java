@@ -28,10 +28,11 @@ public final class PluginMetadataUtil {
         return meta;
     }
 
+
     /**
-     * 创建运行时插件描述文件数据。
+     * 创建运行时插件描述文件数据.
      */
-    public static Map<String, Object> createManifest(PluginMeta meta, List<String> patchProviders, Map<String, String> dependencies, Map<String, Object> defaultConfig) {
+    public static Map<String, Object> createManifest(PluginMeta meta, List<String> patchProviders, Map<String, String> dependencies, Map<String, Object> defaultConfig, List<String> exports) {
         Map<String, Object> manifest = new LinkedHashMap<>();
         manifest.put("schema-version", 1);
         manifest.put("id", meta.id());
@@ -43,9 +44,11 @@ public final class PluginMetadataUtil {
         manifest.put("authors", List.of(meta.authors()));
         manifest.put("patch-providers", List.copyOf(patchProviders));
         manifest.put("dependencies", createDependencies(dependencies));
+        manifest.put("exports", List.copyOf(exports));
         manifest.put("config", new LinkedHashMap<>(defaultConfig));
         return manifest;
     }
+
 
     private static List<Map<String, String>> createDependencies(Map<String, String> dependencies) {
         return dependencies.entrySet()

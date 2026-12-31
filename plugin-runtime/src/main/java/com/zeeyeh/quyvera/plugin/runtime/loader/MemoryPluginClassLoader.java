@@ -31,6 +31,10 @@ public final class MemoryPluginClassLoader extends SecureClassLoader implements 
     private final MemoryJarArchive archive;
     private final CodeSource codeSource;
     private boolean closed;
+    private List<String> exportedPackages = List.of();
+    private PluginApiImports apiImports = PluginApiImports.empty();
+    private boolean apiConfigured;
+    private boolean classLoadingStarted;
 
     /**
      * 创建插件内存类加载器。
@@ -44,9 +48,11 @@ public final class MemoryPluginClassLoader extends SecureClassLoader implements 
         this.codeSource = new CodeSource(Objects.requireNonNull(packageLocation), (Certificate[]) null);
     }
 
+
     @Override
     protected synchronized Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
         ensureOpen(name);
+        classLoadingStarted = true;
         Class<?> loadedClass = findLoadedClass(name);
         if (loadedClass == null) {
             loadedClass = loadUnresolvedClass(name);
@@ -57,18 +63,25 @@ public final class MemoryPluginClassLoader extends SecureClassLoader implements 
         return loadedClass;
     }
 
+
+
     /**
-     * 根据类加载策略加载尚未定义的类。
+     * 根据插件依赖关系加载尚未定义的类.
      */
     private Class<?> loadUnresolvedClass(String name) throws ClassNotFoundException {
         if (isParentOnly(name)) {
             return getParent().loadClass(name);
+        }
+        var provider = apiImports.findProvider(name);
+        if (provider.isPresent()) {
+            return provider.get().loadClass(name);
         }
         if (archive.containsClass(name)) {
             return findClass(name);
         }
         return getParent().loadClass(name);
     }
+
 
     @Override
     protected synchronized Class<?> findClass(String name) throws ClassNotFoundException {
@@ -135,6 +148,9 @@ public final class MemoryPluginClassLoader extends SecureClassLoader implements 
      */
     @Override
     public synchronized URL getResource(String name) {
+        if (closed) {
+            return null;
+        }
         URL resource = findResource(name);
         if (resource != null) {
             return resource;
@@ -147,6 +163,9 @@ public final class MemoryPluginClassLoader extends SecureClassLoader implements 
      */
     @Override
     public synchronized Enumeration<URL> getResources(String name) throws IOException {
+        if (closed) {
+            return Collections.emptyEnumeration();
+        }
         Set<URL> resources = new LinkedHashSet<>();
         findResources(name).asIterator().forEachRemaining(resources::add);
         getParent().getResources(name).asIterator().forEachRemaining(resources::add);
@@ -155,11 +174,12 @@ public final class MemoryPluginClassLoader extends SecureClassLoader implements 
 
     @Override
     public synchronized InputStream getResourceAsStream(String name) {
-        if (!closed) {
-            InputStream input = archive.openResource(name);
-            if (input != null) {
-                return input;
-            }
+        if (closed) {
+            return null;
+        }
+        InputStream input = archive.openResource(name);
+        if (input != null) {
+            return input;
         }
         return getParent().getResourceAsStream(name);
     }
@@ -194,6 +214,8 @@ public final class MemoryPluginClassLoader extends SecureClassLoader implements 
             return;
         }
         closed = true;
+        apiImports = PluginApiImports.empty();
+        exportedPackages = List.of();
         archive.close();
     }
 
@@ -202,4 +224,87 @@ public final class MemoryPluginClassLoader extends SecureClassLoader implements 
             throw new ClassNotFoundException("插件类加载器已经关闭：" + name);
         }
     }
+
+
+    /**
+     * 配置插件API导入与导出关系.
+     * 必须在定义任何插件类之前执行.
+     * @param exports 本插件导出包
+     * @param imports 依赖插件API
+     */
+    public synchronized void configureApi(List<String> exports, PluginApiImports imports) {
+        if (closed || apiConfigured || classLoadingStarted) {
+            throw new IllegalStateException("当前类加载器不允许重新配置API");
+        }
+        List<String> checkedExports = List.copyOf(exports);
+        PluginApiImports checkedImports = Objects.requireNonNull(imports);
+        checkedImports.validateOwnExports(checkedExports);
+        for (String entry : archive.getEntryNames()) {
+            if (!entry.endsWith(".class")) {
+                continue;
+            }
+            String className = entry.substring(0, entry.length() - ".class".length()).replace('/', '.');
+            if (checkedImports.findProvider(className).isPresent()) {
+                throw new IllegalArgumentException("插件重复打包了依赖API类: " + className);
+            }
+            if (checkedExports.stream().anyMatch(name -> className.startsWith(name + "."))) {
+                if (getParent().getResource(entry) != null) {
+                    throw new IllegalArgumentException("导出API与宿主类型冲突: " + className);
+                }
+            }
+        }
+        for (String exported : checkedExports) {
+            String prefix = exported.replace('.', '/') + "/";
+            boolean exists = archive.getEntryNames().stream().anyMatch(name -> name.startsWith(prefix) && name.endsWith(".class"));
+            if (!exists) {
+                throw new IllegalArgumentException("导出API包不存在: " + exported);
+            }
+        }
+        this.exportedPackages = checkedExports;
+        this.apiImports = checkedImports;
+        this.apiConfigured = true;
+    }
+
+    /**
+     * 加载当前插件明确导出的API类.
+     * @param name 类全限定名
+     * @return API类型
+     * @throws ClassNotFoundException API不存在或未导出
+     */
+    public synchronized Class<?> loadExportedClass(String name) throws ClassNotFoundException {
+        ensureOpen(name);
+        if (!isExportedClass(name) || !containsOwnClass(name)) {
+            throw new ClassNotFoundException("当前插件未导出指定API类: " + name);
+        }
+        Class<?> type = loadClass(name, false);
+        if (type.getClassLoader() != this) {
+            throw new ClassNotFoundException("导出API不是由当前插件定义: " + name);
+        }
+        return type;
+    }
+
+    /**
+     * 判断指定类是否位于当前插件的导出范围内.
+     * @param name 类全限定名
+     * @return 是否导出
+     */
+    public synchronized boolean isExportedClass(String name) {
+        return !closed && !isParentOnly(name) && exportedPackages.stream().anyMatch(item -> name.startsWith(item + "."));
+    }
+
+    /**
+     * 判断扩展接口是否为当前插件可使用的API类型.
+     * @param type API类型
+     * @return 是否可使用
+     */
+    public synchronized boolean canAccessApiType(Class<?> type) {
+        if (closed) {
+            return false;
+        }
+        if (type.getClassLoader() == this) {
+            return isExportedClass(type.getName());
+        }
+        return apiImports.containsType(type);
+    }
+
 }
