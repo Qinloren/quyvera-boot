@@ -11,6 +11,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.zeeyeh.quyvera.audit.PluginOperationAuditor;
 import com.zeeyeh.quyvera.convert.PluginConvert;
+import com.zeeyeh.quyvera.convert.PluginExceptionConverter;
 import com.zeeyeh.quyvera.exceptions.BusinessException;
 import com.zeeyeh.quyvera.mapper.PluginMapper;
 import com.zeeyeh.quyvera.model.constant.ErrorCode;
@@ -77,6 +78,7 @@ public class PluginServiceImpl extends ServiceImpl<PluginMapper, Plugin> impleme
         return pluginOperationAuditor.execute(context, () -> installInternal(operatorId, file, context));
     }
 
+
     /**
      * 执行实际安装操作。
      */
@@ -95,11 +97,14 @@ public class PluginServiceImpl extends ServiceImpl<PluginMapper, Plugin> impleme
                 return pluginConvert.toVo(plugin);
             } catch (IOException e) {
                 throw new BusinessException(ErrorCode.PLUGIN_UPLOAD_OR_READ_FAILED, e);
+            } catch (RuntimeException e) {
+                throw PluginExceptionConverter.convert(e);
             } finally {
                 deleteTemporaryFile(temporaryFile);
             }
         }
     }
+
 
     @Override
     public void registerEncryptionKey(Long operatorId, String pluginId, String keyId, int cryptoVersion, String encoded) {
@@ -253,6 +258,7 @@ public class PluginServiceImpl extends ServiceImpl<PluginMapper, Plugin> impleme
         return new PluginOperationAuditor.OperationContext(type, auditOperatorId, auditPluginId, operationName);
     }
 
+
     /**
      * 串行执行指定插件的管理操作并记录审计日志。
      * 本方法不要求插件已安装，以支持密钥导入和状态同步。
@@ -264,10 +270,15 @@ public class PluginServiceImpl extends ServiceImpl<PluginMapper, Plugin> impleme
             validatePluginId(pluginId);
             synchronized (managementLock) {
                 pluginRuntime.getPlugin(pluginId).ifPresent(info -> context.setPluginVersion(info.pluginMeta().version()));
-                operation.run();
+                try {
+                    operation.run();
+                } catch (RuntimeException e) {
+                    throw PluginExceptionConverter.convert(e);
+                }
             }
         });
     }
+
 
     private void validateOperatorId(Long operatorId) {
         BusinessAsserts.check(operatorId == null || operatorId <= 0, ErrorCode.PLUGIN_ILLEGAL_OPERATOR_ID);
@@ -283,8 +294,8 @@ public class PluginServiceImpl extends ServiceImpl<PluginMapper, Plugin> impleme
 
     private void validateKeyArguments(String keyId, int cryptoVersion, String encoded) {
         BusinessAsserts.check(!isValidPluginId(keyId), ErrorCode.PLUGIN_ILLEGAL_KEY_ID);
-        BusinessAsserts.check(cryptoVersion <= 0, ErrorCode.PLUGIN_ILLEGAL_KEY_ID);
-        BusinessAsserts.check(encoded == null || encoded.isBlank() || encoded.length() > 16 * 1024, ErrorCode.PLUGIN_ILLEGAL_KEY_ID);
+        BusinessAsserts.check(cryptoVersion <= 0, ErrorCode.PLUGIN_ILLEGAL_CRYPTO_VERSION);
+        BusinessAsserts.check(encoded == null || encoded.isBlank() || encoded.length() > 16 * 1024, ErrorCode.PLUGIN_ILLEGAL_KEY_DATA);
     }
 
     /**

@@ -7,6 +7,7 @@ import com.zeeyeh.quyvera.exceptions.EmailCodeException;
 import com.zeeyeh.quyvera.exceptions.LoginRateLimitException;
 import com.zeeyeh.quyvera.model.domain.Result;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.redis.RedisConnectionFailureException;
@@ -82,6 +83,7 @@ public class UnifiedExceptionHandler {
     }
 
     @ExceptionHandler({
+            ConstraintViolationException.class,
             IllegalArgumentException.class,
             MethodArgumentTypeMismatchException.class,
             MethodArgumentNotValidException.class,

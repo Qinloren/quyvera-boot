@@ -27,6 +27,8 @@ repositories {
 dependencies {
     implementation(project(":plugin-sdk"))
     implementation(project(":plugin-runtime"))
+    implementation(project(":plugin-package"))
+    implementation(project(":plugin-weaver"))
 
     implementation(libs.spring.boot.starter.webmvc)
     implementation(libs.mybatis.plus.spring.boot4.starter)

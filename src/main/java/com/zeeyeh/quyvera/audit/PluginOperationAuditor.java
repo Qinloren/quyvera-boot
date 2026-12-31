@@ -1,6 +1,10 @@
 package com.zeeyeh.quyvera.audit;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.zeeyeh.quyvera.convert.PluginExceptionConverter;
+import com.zeeyeh.quyvera.exceptions.BusinessException;
+import com.zeeyeh.quyvera.model.constant.ErrorCode;
 import com.zeeyeh.quyvera.model.dto.plugins.PluginLogCreateDto;
 import com.zeeyeh.quyvera.model.enums.PluginLogLevel;
 import com.zeeyeh.quyvera.model.enums.PluginLogSource;
@@ -11,7 +15,7 @@ import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import java.util.UUID;
+import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
@@ -25,7 +29,7 @@ import java.util.function.Supplier;
 public class PluginOperationAuditor {
 
     private static final int MAX_STACK_TRACE_LENGTH = 65536;
-
+    private static final int MAX_ERROR_NODES = 12;
     private final PluginLogService pluginLogService;
 
     public PluginOperationAuditor(PluginLogService pluginLogService) {
@@ -78,7 +82,7 @@ public class PluginOperationAuditor {
             long duration = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startTime);
             PluginLogCreateDto dto = buildLog(context, duration, failure);
             pluginLogService.createLog(dto);
-        } catch (RuntimeException logFailure) {
+        } catch (RuntimeException | LinkageError logFailure) {
             if (failure != null && failure != logFailure) {
                 failure.addSuppressed(logFailure);
             }
@@ -97,10 +101,10 @@ public class PluginOperationAuditor {
     private PluginLogCreateDto buildLog(OperationContext context, long duration, Throwable failure) {
         boolean success = failure == null;
         JSONObject metadata = new JSONObject();
-        if (failure != null) {
-            metadata.put("exceptionType", failure.getClass().getName());
-        }
         String message = context.getOperationName() + (success ? "成功" : "失败");
+        if (!success) {
+            message += "：" + recordFailure(metadata, failure);
+        }
         return PluginLogCreateDto.builder()
                 .pluginId(context.getPluginId())
                 .pluginVersion(context.getPluginVersion())
@@ -115,6 +119,83 @@ public class PluginOperationAuditor {
                 .traceId(context.getTraceId())
                 .metadata(metadata)
                 .build();
+    }
+
+    /**
+     * 保存安全的错误提示及结构化错误链，不记录原始异常消息。
+     */
+    private String recordFailure(JSONObject metadata, Throwable failure) {
+        metadata.put("exceptionType", failure.getClass().getName());
+        ErrorCode businessCode = findBusinessCode(failure);
+        if (businessCode != null) {
+            metadata.put("errorCode", businessCode.getCode());
+            metadata.put("errorName", businessCode.name());
+        } else if (failure instanceof BusinessException exception && exception.getCode() != null) {
+            metadata.put("errorCode", exception.getCode());
+        }
+
+        Throwable primary = failure instanceof BusinessException ? failure.getCause() : failure;
+        var framework = PluginExceptionConverter.describe(primary);
+        if (framework != null) {
+            metadata.put("frameworkSource", framework.source());
+            metadata.put("frameworkErrorCode", framework.code());
+        }
+        JSONArray errors = collectFrameworkErrors(failure);
+        if (!errors.isEmpty()) {
+            metadata.put("frameworkErrors", errors);
+        }
+        String reason = businessCode == null ? "操作异常，请查看诊断日志" : businessCode.getKey();
+        metadata.put("errorMessage", reason);
+        return reason;
+    }
+
+    private ErrorCode findBusinessCode(Throwable failure) {
+        if (failure instanceof BusinessException exception) {
+            for (ErrorCode code : ErrorCode.values()) {
+                if (Objects.equals(code.getCode(), exception.getCode())) {
+                    return code;
+                }
+            }
+            return null;
+        }
+        var framework = PluginExceptionConverter.describe(failure);
+        return framework == null ? null : framework.businessCode();
+    }
+
+    /**
+     * 有界遍历cause和suppressed，保留清理及回滚错误码。
+     */
+    private JSONArray collectFrameworkErrors(Throwable failure) {
+        JSONArray errors = new JSONArray();
+        Deque<Throwable> pending = new ArrayDeque<>();
+        Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        enqueueFailure(pending, visited, failure);
+        while (!pending.isEmpty()) {
+            Throwable current = pending.removeFirst();
+            var framework = PluginExceptionConverter.describe(current);
+            if (framework != null) {
+                JSONObject item = new JSONObject();
+                item.put("source", framework.source());
+                item.put("code", framework.code());
+                item.put("businessCode", framework.businessCode().getCode());
+                item.put("message", framework.businessCode().getKey());
+                errors.add(item);
+            }
+            enqueueFailure(pending, visited, current.getCause());
+            for (Throwable suppressed : current.getSuppressed()) {
+                if (visited.size() >= MAX_ERROR_NODES) {
+                    break;
+                }
+                enqueueFailure(pending, visited, suppressed);
+            }
+        }
+        return errors;
+    }
+
+    private void enqueueFailure(Deque<Throwable> pending, Set<Throwable> visited, Throwable failure) {
+        if (failure != null && visited.size() < MAX_ERROR_NODES && visited.add(failure)) {
+            pending.addLast(failure);
+        }
     }
 
     /**
