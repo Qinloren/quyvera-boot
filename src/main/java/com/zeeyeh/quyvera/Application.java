@@ -1,6 +1,8 @@
 package com.zeeyeh.quyvera;
 
+import com.zeeyeh.quyvera.plugin.logging.BufferedPluginLogSink;
 import com.zeeyeh.quyvera.plugin.runtime.PluginRuntime;
+import com.zeeyeh.quyvera.plugin.sdk.logging.PluginLogSink;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -25,13 +27,17 @@ public class Application {
     @SuppressWarnings("resource")
     public static void main(String[] args) {
         Path pluginsDirectory = Path.of(System.getProperty(PLUGIN_DIRECTORY_PROPERTY, "plugins"));
-        PluginRuntime pluginRuntime = createPluginRuntime(pluginsDirectory);
+        BufferedPluginLogSink logSink = new BufferedPluginLogSink();
+        PluginRuntime pluginRuntime = createPluginRuntime(pluginsDirectory, logSink);
         try {
             pluginRuntime.initialize();
             pluginRuntime.loadAll();
             pluginRuntime.startEnabled();
             SpringApplication springApplication = new SpringApplication(Application.class);
-            springApplication.addInitializers(context -> context.getBeanFactory().registerSingleton("pluginRuntime", pluginRuntime));
+            springApplication.addInitializers(context -> {
+                context.getBeanFactory().registerSingleton("pluginRuntime", pluginRuntime);
+                context.getBeanFactory().registerSingleton("bufferedPluginLogSink", logSink);
+            });
             Runtime.getRuntime().addShutdownHook(new Thread(pluginRuntime::shutdown, "quyvera-plugin-shutdown"));
             springApplication.run(args);
         } catch (RuntimeException | Error e) {
@@ -49,14 +55,14 @@ public class Application {
      * @param pluginsDirectory 插件存储目录
      * @return 插件运行时
      */
-    private static PluginRuntime createPluginRuntime(Path pluginsDirectory) {
+    private static PluginRuntime createPluginRuntime(Path pluginsDirectory, PluginLogSink logSink) {
         String password = System.getenv(KEYSTORE_PASSWORD_ENV);
         if (password == null || password.isBlank()) {
             throw new IllegalStateException("缺少插件密钥库密码环境变量: " + KEYSTORE_PASSWORD_ENV);
         }
         char[] keystorePassword = password.toCharArray();
         try {
-            return new PluginRuntime(pluginsDirectory, Application.class, PLUGIN_API_VERSION, keystorePassword);
+            return new PluginRuntime(pluginsDirectory, Application.class, PLUGIN_API_VERSION, keystorePassword, logSink);
         } finally {
             Arrays.fill(keystorePassword, '\0');
         }

@@ -1,7 +1,10 @@
 package com.zeeyeh.quyvera.plugin.weaver.instrumentation;
 
+import com.zeeyeh.quyvera.plugin.sdk.logging.PluginLogSink;
+import com.zeeyeh.quyvera.plugin.sdk.logging.PluginLogType;
 import com.zeeyeh.quyvera.plugin.weaver.exception.WeaverErrorCode;
 import com.zeeyeh.quyvera.plugin.weaver.exception.WeaverException;
+import com.zeeyeh.quyvera.plugin.weaver.logging.WeaverLogPublisher;
 import com.zeeyeh.quyvera.plugin.weaver.registry.RegisteredPatch;
 import com.zeeyeh.quyvera.plugin.weaver.registry.TransformPlanRegistry;
 import com.zeeyeh.quyvera.plugin.weaver.transformer.QuyveraClassTransformer;
@@ -25,6 +28,7 @@ public final class TransformerInstaller {
     private final URL hostLocation;
     private QuyveraClassTransformer transformer;
     private boolean broken;
+    private WeaverLogPublisher logPublisher = new WeaverLogPublisher(PluginLogSink.noop());
 
     public TransformerInstaller(Instrumentation instrumentation, TransformPlanRegistry registry,
         ClassLoader hostClassLoader) {
@@ -46,7 +50,7 @@ public final class TransformerInstaller {
         if (!instrumentation.isRetransformClassesSupported()) {
             throw new WeaverException(WeaverErrorCode.RETRANSFORM_UNSUPPORTED);
         }
-        var candidate = new QuyveraClassTransformer(registry, hostClassLoader, hostLocation);
+        var candidate = new QuyveraClassTransformer(registry, hostClassLoader, hostLocation, logPublisher);
         try {
             instrumentation.addTransformer(candidate, true);
         } catch (RuntimeException | LinkageError e) {
@@ -73,6 +77,7 @@ public final class TransformerInstaller {
      *
      * @param patches 候选转换规则
      */
+
     public synchronized void replacePatches(Collection<RegisteredPatch> patches) {
         requireReady();
         var old = registry.snapshot();
@@ -88,8 +93,10 @@ public final class TransformerInstaller {
         try {
             apply(affected, candidate.generation());
         } catch (Exception | LinkageError failure) {
+            long rollbackStart = System.nanoTime();
+            long rollbackGeneration = candidate.generation() + 1;
             try {
-                var restored = TransformPlanRegistry.create(candidate.generation() + 1, old.all());
+                var restored = TransformPlanRegistry.create(rollbackGeneration, old.all());
                 registry.publish(restored);
                 // 只恢复已定义的类；
                 // 失败的首次类定义可能无法重新加载。
@@ -99,16 +106,19 @@ public final class TransformerInstaller {
                 if (failure != rollback) {
                     failure.addSuppressed(rollback);
                 }
+                logPublisher.publish(PluginLogType.ROLLBACK, null, rollbackGeneration, rollbackStart, rollback);
             }
             if (broken) {
                 throw new WeaverException(WeaverErrorCode.ROLLBACK_FAILED, failure);
             }
+            logPublisher.publish(PluginLogType.ROLLBACK, null, rollbackGeneration, rollbackStart, null);
             if (failure instanceof WeaverException exception) {
                 throw exception;
             }
             throw new WeaverException(WeaverErrorCode.TRANSFORM_FAILED, "转换失败，已恢复旧规则与已加载目标类", failure);
         }
     }
+
 
     /**
      * 对候选转换规则执行资源级预检。
@@ -253,6 +263,15 @@ public final class TransformerInstaller {
             transformer = null;
         }
         return removed;
+    }
+
+    public synchronized void setLogSink(PluginLogSink sink) {
+        if (isInstalled()) {
+            throw new IllegalStateException(
+                    "Transformer安装后不能修改日志接收器");
+        }
+
+        this.logPublisher = new WeaverLogPublisher(sink);
     }
 
     public synchronized boolean isInstalled() {

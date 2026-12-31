@@ -1,8 +1,11 @@
 package com.zeeyeh.quyvera.plugin.weaver.transformer;
 
+import com.zeeyeh.quyvera.plugin.sdk.logging.PluginLogSink;
+import com.zeeyeh.quyvera.plugin.sdk.logging.PluginLogType;
 import com.zeeyeh.quyvera.plugin.weaver.exception.WeaverErrorCode;
 import com.zeeyeh.quyvera.plugin.weaver.exception.WeaverException;
 import com.zeeyeh.quyvera.plugin.weaver.injector.PatchAdviceAdapter;
+import com.zeeyeh.quyvera.plugin.weaver.logging.WeaverLogPublisher;
 import com.zeeyeh.quyvera.plugin.weaver.registry.RegisteredPatch;
 import com.zeeyeh.quyvera.plugin.weaver.registry.TransformPlanRegistry;
 import org.objectweb.asm.*;
@@ -61,15 +64,21 @@ public final class QuyveraClassTransformer implements ClassFileTransformer {
     private final AtomicLong transformedClassCount = new AtomicLong();
     private final Map<String, Outcome> outcomes = new ConcurrentHashMap<>();
     private final System.Logger logger = System.getLogger(getClass().getName());
+    private final WeaverLogPublisher logPublisher;
 
     public QuyveraClassTransformer(TransformPlanRegistry registry, ClassLoader hostLoader) {
         this(registry, hostLoader, null);
     }
 
     public QuyveraClassTransformer(TransformPlanRegistry registry, ClassLoader hostLoader, URL hostLocation) {
-        this.registry = Objects.requireNonNull(registry);
-        this.hostLoader = Objects.requireNonNull(hostLoader);
+        this(registry, hostLoader, null, new WeaverLogPublisher(PluginLogSink.noop()));
+    }
+
+    public QuyveraClassTransformer(TransformPlanRegistry registry, ClassLoader hostLoader, URL hostLocation, WeaverLogPublisher logPublisher) {
+        this.registry = registry;
+        this.hostLoader = hostLoader;
         this.hostLocation = hostLocation;
+        this.logPublisher = Objects.requireNonNull(logPublisher);
     }
 
     public static boolean isAllowed(String binaryName) {
@@ -171,6 +180,17 @@ public final class QuyveraClassTransformer implements ClassFileTransformer {
     }
 
 
+    /**
+     * JVM字节码转换回调。
+     *
+     * @param module 目标类所属模块
+     * @param loader 目标类加载器
+     * @param className 目标类内部名称
+     * @param classBeingRedefined 正在重新转换的类
+     * @param domain 目标类保护域
+     * @param bytes 原始字节码
+     * @return 转换后的字节码，未修改或失败时返回null
+     */
     @Override
     public byte[] transform(Module module, ClassLoader loader, String className, Class<?> classBeingRedefined, ProtectionDomain domain, byte[] bytes) {
         if (className == null || !owns(loader, domain)) {
@@ -182,28 +202,55 @@ public final class QuyveraClassTransformer implements ClassFileTransformer {
         }
         TransformPlanRegistry.Snapshot snapshot = registry.snapshot();
         List<RegisteredPatch> patches = snapshot.forClass(name);
-        // 已加载类恢复原字节码时也要报告成功。
-        // 无关的初次加载不记录。
+        // 无关的初次类加载不进行转换，也不记录日志。
+        // 已加载类恢复原始字节码时仍然需要记录Outcome。
         if (patches.isEmpty() && classBeingRedefined == null) {
             return null;
         }
-        try {
-            byte[] result = weave(name, bytes, patches);
-            if (result != null) {
-                transformedClassCount.incrementAndGet();
-            }
-            outcomes.put(name, new Outcome(snapshot.generation(), null));
-            return result;
-        } catch (RuntimeException | LinkageError e) {
-            WeaverException failure = e instanceof WeaverException exception ? exception : new WeaverException(WeaverErrorCode.TRANSFORM_FAILED, "转换目标类失败: " + name, e);
-            outcomes.put(name, new Outcome(snapshot.generation(), failure));
-            logger.log(System.Logger.Level.ERROR, "转换失败: " + name + "，错误码: " + failure.getErrorCode().name(), failure);
-            // JVM可能忽略Transformer抛出的异常。
-            // Installer必须通过Outcome确认实际转换结果。
-            return null;
-        }
+        return transformClass(name, bytes, patches, snapshot.generation());
     }
 
+    /**
+     * 执行实际转换并记录转换结果。
+     */
+    private byte[] transformClass(String name, byte[] bytes, List<RegisteredPatch> patches, long generation) {
+        long startTime = System.nanoTime();
+        byte[] result;
+        try {
+            result = weave(name, bytes, patches);
+        } catch (RuntimeException | LinkageError e) {
+            return handleTransformFailure(name, generation, startTime, e);
+        }
+        if (result != null) {
+            transformedClassCount.incrementAndGet();
+        }
+        outcomes.put(name, new Outcome(generation, null));
+        logPublisher.publish(PluginLogType.TRANSFORM, name, generation, startTime, null);
+        return result;
+    }
+    /**
+     * 处理字节码转换失败。
+     */
+    private byte[] handleTransformFailure(String name, long generation, long startTime, Throwable cause) {
+        WeaverException failure = cause instanceof WeaverException e ? e : new WeaverException(WeaverErrorCode.TRANSFORM_FAILED, cause);
+        outcomes.put(name, new Outcome(generation, failure));
+        logPublisher.publish(PluginLogType.TRANSFORM, name, generation, startTime, failure);
+        writeFailureLog(name, failure);
+        // JVM可能忽略Transformer抛出的异常。
+        // Installer必须通过Outcome确认转换是否成功。
+        return null;
+    }
+
+    /**
+     * 输出转换失败的控制台日志。
+     */
+    private void writeFailureLog(String name, WeaverException failure) {
+        try {
+            logger.log(System.Logger.Level.ERROR, "转换失败: " + name + "，错误码: " + failure.getErrorCode().name(), failure);
+        } catch (RuntimeException | LinkageError ignored) {
+            // 控制台日志故障不能影响字节码转换结果。
+        }
+    }
 
     public long getTransformedClassCount() {
         return transformedClassCount.get();

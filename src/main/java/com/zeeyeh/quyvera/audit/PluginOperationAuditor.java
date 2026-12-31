@@ -9,6 +9,7 @@ import com.zeeyeh.quyvera.model.dto.plugins.PluginLogCreateDto;
 import com.zeeyeh.quyvera.model.enums.PluginLogLevel;
 import com.zeeyeh.quyvera.model.enums.PluginLogSource;
 import com.zeeyeh.quyvera.model.enums.PluginLogType;
+import com.zeeyeh.quyvera.plugin.sdk.logging.PluginLogContext;
 import com.zeeyeh.quyvera.service.PluginLogService;
 import lombok.Getter;
 import lombok.Setter;
@@ -46,15 +47,17 @@ public class PluginOperationAuditor {
      */
     public <T> T execute(OperationContext context, Supplier<T> operation) {
         long startTime = System.nanoTime();
-        T result;
-        try {
-            result = operation.get();
-        } catch (RuntimeException | LinkageError failure) {
-            writeSafely(context, startTime, failure);
-            throw failure;
+        try (PluginLogContext.Scope scope = PluginLogContext.open(context.getTraceId(), context.getOperatorId())) {
+            T result;
+            try {
+                result = operation.get();
+            } catch (RuntimeException | LinkageError failure) {
+                writeSafely(context, startTime, failure);
+                throw failure;
+            }
+            writeSafely(context, startTime, null);
+            return result;
         }
-        writeSafely(context, startTime, null);
-        return result;
     }
 
     /**

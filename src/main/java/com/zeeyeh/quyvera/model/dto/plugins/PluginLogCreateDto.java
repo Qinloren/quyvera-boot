@@ -7,6 +7,8 @@ import com.zeeyeh.quyvera.model.enums.PluginLogType;
 import jakarta.validation.constraints.*;
 import lombok.*;
 
+import java.time.OffsetDateTime;
+
 /**
  * 插件日志创建参数。
  * @author Qinloren
@@ -95,4 +97,9 @@ public class PluginLogCreateDto {
     @ToString.Exclude
     @Builder.Default
     private JSONObject metadata = new JSONObject();
+
+    /**
+     * 日志实际产生时间。
+     */
+    private OffsetDateTime createTime;
 }

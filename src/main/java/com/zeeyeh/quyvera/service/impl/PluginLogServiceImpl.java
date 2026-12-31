@@ -21,6 +21,7 @@ import com.zeeyeh.quyvera.util.BusinessAsserts;
 import com.zeeyeh.quyvera.util.query.SortQuery;
 import com.zeeyeh.quyvera.util.query.TimeRangeQuery;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
@@ -61,14 +62,14 @@ public class PluginLogServiceImpl extends ServiceImpl<PluginLogMapper, PluginLog
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
     public void createLog(PluginLogCreateDto dto) {
         PluginLog pluginLog = buildEntity(dto);
         BusinessAsserts.check(!this.save(pluginLog), ErrorCode.PLUGIN_LOG_CREATE_FAILED);
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
     public void createLogs(List<PluginLogCreateDto> dtoList) {
         if (dtoList == null || dtoList.isEmpty()) {
             return;
@@ -119,7 +120,6 @@ public class PluginLogServiceImpl extends ServiceImpl<PluginLogMapper, PluginLog
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public long cleanExpiredLogs(OffsetDateTime beforeTime) {
         BusinessAsserts.check(beforeTime == null || beforeTime.isAfter(OffsetDateTime.now()), ErrorCode.PLUGIN_LOG_ILLEGAL_TIME);
         LambdaQueryWrapper<PluginLog> wrapper = new LambdaQueryWrapper<>();
@@ -137,7 +137,7 @@ public class PluginLogServiceImpl extends ServiceImpl<PluginLogMapper, PluginLog
     private PluginLog buildEntity(PluginLogCreateDto dto) {
         PluginLog pluginLog = pluginLogConvert.toEntity(dto);
         pluginLog.setId(snowflake.nextId());
-        pluginLog.setCreateTime(OffsetDateTime.now());
+        pluginLog.setCreateTime(dto.getCreateTime() == null ? OffsetDateTime.now() : dto.getCreateTime());
         JSONObject metadata = dto.getMetadata();
         if (metadata == null) {
             pluginLog.setMetadata(new JSONObject());

@@ -16,6 +16,8 @@ import com.zeeyeh.quyvera.plugin.runtime.extension.DefaultExtensionRegistry;
 import com.zeeyeh.quyvera.plugin.runtime.lifecycle.CallbackGate;
 import com.zeeyeh.quyvera.plugin.runtime.loader.PluginLoader;
 import com.zeeyeh.quyvera.plugin.runtime.logging.DefaultPluginLogger;
+import com.zeeyeh.quyvera.plugin.runtime.logging.RuntimePluginLogger;
+import com.zeeyeh.quyvera.plugin.runtime.logging.SafePluginLogPublisher;
 import com.zeeyeh.quyvera.plugin.runtime.metadata.PluginManifest;
 import com.zeeyeh.quyvera.plugin.runtime.metadata.PluginManifestReader;
 import com.zeeyeh.quyvera.plugin.runtime.storage.*;
@@ -25,6 +27,8 @@ import com.zeeyeh.quyvera.plugin.sdk.api.PluginMeta;
 import com.zeeyeh.quyvera.plugin.sdk.event.PluginEvent;
 import com.zeeyeh.quyvera.plugin.sdk.extension.ExtensionPoint;
 import com.zeeyeh.quyvera.plugin.sdk.lifecycle.PluginState;
+import com.zeeyeh.quyvera.plugin.sdk.logging.PluginLogSink;
+import com.zeeyeh.quyvera.plugin.sdk.logging.PluginLogType;
 import com.zeeyeh.quyvera.plugin.weaver.exception.WeaverException;
 import com.zeeyeh.quyvera.plugin.weaver.instrumentation.InstrumentationProvider;
 import com.zeeyeh.quyvera.plugin.weaver.instrumentation.TransformerInstaller;
@@ -86,6 +90,8 @@ public final class PluginRuntime implements AutoCloseable {
     private final List<String> activationOrder = new ArrayList<>();
     private final LinkedHashSet<String> desiredEnabled = new LinkedHashSet<>();
     private final ReentrantLock managementLock = new ReentrantLock();
+    private final SafePluginLogPublisher logPublisher;
+    private final RuntimePluginLogger runtimeLogger;
     private boolean initialized;
     private boolean scanned;
     private boolean startupPending;
@@ -93,10 +99,29 @@ public final class PluginRuntime implements AutoCloseable {
     private boolean closed;
 
     public PluginRuntime(Path pluginsDirectory, Class<?> hostAnchor, String apiVersion, char[] keystorePassword) {
-        this(pluginsDirectory, hostAnchor, apiVersion, Duration.ofSeconds(15), keystorePassword);
+        this(pluginsDirectory, hostAnchor, apiVersion, Duration.ofSeconds(15), keystorePassword, PluginLogSink.noop());
     }
 
     public PluginRuntime(Path pluginsDirectory, Class<?> hostAnchor, String apiVersion, Duration drainTimeout, char[] keystorePassword) {
+        this(pluginsDirectory, hostAnchor, apiVersion, drainTimeout, keystorePassword, PluginLogSink.noop());
+    }
+
+    /**
+     * 创建支持结构化日志的插件运行时。
+     *
+     * @param pluginsDirectory 插件目录
+     * @param hostAnchor 宿主锚点类
+     * @param apiVersion 宿主API版本
+     * @param keystorePassword 密钥库密码
+     * @param logSink 日志接收器
+     */
+    public PluginRuntime(Path pluginsDirectory, Class<?> hostAnchor, String apiVersion, char[] keystorePassword, PluginLogSink logSink) {
+        this(pluginsDirectory, hostAnchor, apiVersion, Duration.ofSeconds(15), keystorePassword, logSink);
+    }
+
+    public PluginRuntime(Path pluginsDirectory, Class<?> hostAnchor, String apiVersion, Duration drainTimeout, char[] keystorePassword, PluginLogSink logSink) {
+        this.logPublisher = new SafePluginLogPublisher(logSink);
+        this.runtimeLogger = new RuntimePluginLogger(logPublisher);
         this.root = Objects.requireNonNull(pluginsDirectory).toAbsolutePath().normalize();
         Objects.requireNonNull(hostAnchor);
         this.apiVersion = Objects.requireNonNull(apiVersion).trim();
@@ -117,8 +142,10 @@ public final class PluginRuntime implements AutoCloseable {
         var source = Objects.requireNonNull(hostAnchor.getProtectionDomain().getCodeSource(), "宿主缺少CodeSource");
         this.extensions = new DefaultExtensionRegistry(hostLoader);
         this.installer = new TransformerInstaller(InstrumentationProvider.getInstrumentation(), new TransformPlanRegistry(), hostLoader, Objects.requireNonNull(source.getLocation()));
+        this.installer.setLogSink(logSink);
         this.coordinator = new PatchCoordinator(installer);
         this.keystorePassword = keystorePassword.clone();
+
     }
 
     public void initialize() {
@@ -346,6 +373,8 @@ public final class PluginRuntime implements AutoCloseable {
      */
     public PluginInfo install(Path externalPackage) {
         return manage(() -> {
+            long startTime = System.nanoTime();
+            PluginMeta logMeta = null;
             requireOperational();
             PluginStorageEntry entry;
             try {
@@ -361,6 +390,7 @@ public final class PluginRuntime implements AutoCloseable {
                 }
                 Path packagePath = packageStorage.resolve(entry);
                 PluginManifest manifest = loader.readManifest(packagePath);
+                logMeta = manifest.pluginMeta();
                 validateStorageEntry(entry, manifest);
                 checkApi(manifest);
                 PluginInstance instance = new PluginInstance(packagePath, manifest);
@@ -371,6 +401,7 @@ public final class PluginRuntime implements AutoCloseable {
                 }
                 committed = true;
                 plugins.put(id, instance);
+                runtimeLogger.success(logMeta, PluginLogType.INSTALL, "安装插件成功", startTime);
                 return info(instance);
             } catch (Exception | Error failure) {
                 if (!committed) {
@@ -380,6 +411,7 @@ public final class PluginRuntime implements AutoCloseable {
                         failure.addSuppressed(cleanup);
                     }
                 }
+                runtimeLogger.failure(logMeta, PluginLogType.INSTALL, "安装插件失败", startTime, failure);
                 throw failure;
             }
         });
@@ -448,12 +480,11 @@ public final class PluginRuntime implements AutoCloseable {
      * @param id 插件ID
      */
     public void disable(String id) {
-        manage(() -> {
-            requireOperational();
-            PluginInstance instance = requirePlugin(id);
-            disableInternal(instance);
-            return null;
-        });
+        manageLogged(id, PluginLogType.DISABLE, "禁用插件", () -> {
+                    requireOperational();
+                    disableInternal(requirePlugin(id));
+                    return null;
+                });
     }
 
 
@@ -595,6 +626,13 @@ public final class PluginRuntime implements AutoCloseable {
     }
 
     private void prepare(PluginInstance instance) throws Exception {
+        executeLogged(instance.manifest.pluginMeta(), PluginLogType.LOAD, "准备插件运行环境", () -> {
+                    prepareInternal(instance);
+                    return null;
+                });
+    }
+
+    private void prepareInternal(PluginInstance instance) throws Exception {
         checkApi(instance.manifest);
         Path dataDirectory = resolveDataDirectory(instance.id());
         Map<String, Object> config = new LinkedHashMap<>(instance.manifest.defaultConfig());
@@ -606,9 +644,11 @@ public final class PluginRuntime implements AutoCloseable {
         PluginLoader.Prepared prepared = loader.prepare(instance.jar, instance.manifest);
         String token = UUID.randomUUID().toString();
         CallbackGate gate = new CallbackGate(prepared.classLoader());
-        var context = new DefaultPluginContext(token, instance.manifest.pluginMeta(),
-            new DefaultPluginLogger(instance.id()),
-            new DefaultPluginConfig(config), gate, events, extensions);
+        var context = new DefaultPluginContext(
+                token,
+                instance.manifest.pluginMeta(),
+                new DefaultPluginLogger(instance.id(), instance.manifest.pluginMeta().version(), logPublisher),
+                new DefaultPluginConfig(config), gate, events, extensions);
         try {
             coordinator.add(token, context, gate, prepared.patches());
             instance.activation = new PluginInstance.Activation(token, prepared, gate, context);
@@ -648,13 +688,29 @@ public final class PluginRuntime implements AutoCloseable {
 
     private void runLifecycle(PluginInstance instance) throws Exception {
         var a = Objects.requireNonNull(instance.activation);
+        PluginMeta meta = instance.manifest.pluginMeta();
         a.main = loader.instantiateMain(a.prepared, instance.manifest);
         PluginLoader.withLoader(a.prepared.classLoader(), () -> {
             a.loadAttempted = true;
-            executeLifecycle(PluginRuntimeErrorCode.PLUGIN_CONTEXT_INITIALIZATION_FAILED, () -> a.main.initializeContext(a.context));
-            executeLifecycle(PluginRuntimeErrorCode.PLUGIN_ON_LOAD_FAILED, a.main::onLoad);
+            executeLifecycle(
+                    meta,
+                    PluginLogType.LOAD,
+                    "初始化插件上下文",
+                    PluginRuntimeErrorCode.PLUGIN_CONTEXT_INITIALIZATION_FAILED,
+                    () -> a.main.initializeContext(a.context));
+            executeLifecycle(
+                    meta,
+                    PluginLogType.LOAD,
+                    "执行插件onLoad生命周期",
+                    PluginRuntimeErrorCode.PLUGIN_ON_LOAD_FAILED,
+                    a.main::onLoad);
             a.enableAttempted = true;
-            executeLifecycle(PluginRuntimeErrorCode.PLUGIN_ON_ENABLE_FAILED, a.main::onEnable);
+            executeLifecycle(
+                    meta,
+                    PluginLogType.ENABLE,
+                    "执行插件onEnable生命周期",
+                    PluginRuntimeErrorCode.PLUGIN_ON_ENABLE_FAILED,
+                    a.main::onEnable);
             return null;
         });
     }
@@ -673,14 +729,45 @@ public final class PluginRuntime implements AutoCloseable {
         }
     }
 
+    /**
+     * 执行插件生命周期方法并记录运行日志。
+     *
+     * @param meta 插件元数据
+     * @param type 日志类型
+     * @param operationName 生命周期操作名称
+     * @param errorCode 生命周期错误码
+     * @param operation 生命周期方法
+     */
+    private void executeLifecycle(PluginMeta meta, PluginLogType type, String operationName, PluginRuntimeErrorCode errorCode, Runnable operation) {
+        long startTime = System.nanoTime();
+        try {
+            operation.run();
+        } catch (RuntimeException | LinkageError failure) {
+            PluginRuntimeException exception = new PluginRuntimeException(errorCode, failure);
+            runtimeLogger.failure(meta, type, operationName + "失败", startTime, exception);
+            throw exception;
+        }
+        runtimeLogger.success(meta, type, operationName + "成功", startTime);
+    }
+
     private static void open(PluginInstance instance) {
         instance.state = PluginState.ENABLED;
         instance.error = null;
         instance.activation.gate.open();
     }
 
-
     private void stop(PluginInstance instance) throws Exception {
+        executeLogged(
+                instance.manifest.pluginMeta(),
+                PluginLogType.UNLOAD,
+                "停止插件运行环境",
+                () -> {
+                    stopInternal(instance);
+                    return null;
+                });
+    }
+
+    private void stopInternal(PluginInstance instance) throws Exception {
         var a = instance.activation;
         if (a == null) {
             return;
@@ -1006,6 +1093,26 @@ public final class PluginRuntime implements AutoCloseable {
                 throw new PluginRuntimeException(PluginRuntimeErrorCode.TRUSTED_KEY_STORE_FAILED, e);
             }
             return null;
+        });
+    }
+
+    private <T> T executeLogged(PluginMeta meta, PluginLogType type, String operationName, Operation<T> operation) throws Exception {
+        long startTime = System.nanoTime();
+        try {
+            T result = operation.run();
+            runtimeLogger.success(meta, type, operationName + "成功", startTime);
+            return result;
+        } catch (Exception | LinkageError e) {
+            runtimeLogger.failure(meta, type, operationName + "失败", startTime, e);
+            throw e;
+        }
+    }
+
+    private <T> T manageLogged(String pluginId, PluginLogType type, String operationName, Operation<T> operation) {
+        return manage(() -> {
+            PluginInstance instance = pluginId == null ? null : plugins.get(pluginId);
+            PluginMeta meta = instance == null ? null : instance.manifest.pluginMeta();
+            return executeLogged(meta, type, operationName, operation);
         });
     }
 }
