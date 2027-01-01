@@ -8,6 +8,7 @@ import com.zeeyeh.quyvera.model.dto.like.LikeStatusQueryDto;
 import com.zeeyeh.quyvera.model.enums.LikeTargetType;
 import com.zeeyeh.quyvera.model.vo.LikeVo;
 import com.zeeyeh.quyvera.service.LikeService;
+import com.zeeyeh.quyvera.util.SecurityUtil;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
@@ -29,22 +30,26 @@ public class LikeController {
 
     @PostMapping
     public void like(@Valid @RequestBody LikeCreateDto dto) {
-        likeService.like(dto.getUserId(), dto.getTargetType(), dto.getTargetId());
+        Long userId = SecurityUtil.getCurrentUserId();
+        likeService.like(userId, dto.getTargetType(), dto.getTargetId());
     }
 
     @PostMapping("/cancel")
     public void unlike(@Valid @RequestBody LikeCreateDto dto) {
-        likeService.unlike(dto.getUserId(), dto.getTargetType(), dto.getTargetId());
+        Long userId = SecurityUtil.getCurrentUserId();
+        likeService.unlike(userId, dto.getTargetType(), dto.getTargetId());
     }
 
     @PostMapping("/batch/is-liked")
     public List<LikeVo> batchIsLiked(@Valid @RequestBody LikeBatchQueryDto dto) {
-        return likeService.batchIsLiked(dto.getUserId(), dto.getTargetType(), dto.getTargetIds());
+        Long userId = SecurityUtil.getCurrentUserId();
+        return likeService.batchIsLiked(userId, dto.getTargetType(), dto.getTargetIds());
     }
 
     @GetMapping("/status")
     public boolean isLiked(@Valid @ModelAttribute LikeStatusQueryDto dto) {
-        return likeService.isLike(dto.getUserId(), dto.getTargetType(), dto.getTargetId());
+        Long userId = SecurityUtil.getCurrentUserId();
+        return likeService.isLike(userId, dto.getTargetType(), dto.getTargetId());
     }
 
     @GetMapping("/count")

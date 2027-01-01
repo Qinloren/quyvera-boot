@@ -8,6 +8,7 @@ import com.zeeyeh.quyvera.model.dto.favorite.FavoriteStatusQueryDto;
 import com.zeeyeh.quyvera.model.enums.FavoriteTargetType;
 import com.zeeyeh.quyvera.model.vo.FavoriteVo;
 import com.zeeyeh.quyvera.service.FavoriteService;
+import com.zeeyeh.quyvera.util.SecurityUtil;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
@@ -29,22 +30,26 @@ public class FavoriteController {
 
     @PostMapping
     public void favorite(@Valid @RequestBody FavoriteCreateDto dto) {
-        favoriteService.favorite(dto.getUserId(), dto.getTargetType(), dto.getTargetId());
+        Long userId = SecurityUtil.getCurrentUserId();
+        favoriteService.favorite(userId, dto.getTargetType(), dto.getTargetId());
     }
 
     @PostMapping("/cancel")
     public void unfavorite(@Valid @RequestBody FavoriteCreateDto dto) {
-        favoriteService.unfavorite(dto.getUserId(), dto.getTargetType(), dto.getTargetId());
+        Long userId = SecurityUtil.getCurrentUserId();
+        favoriteService.unfavorite(userId, dto.getTargetType(), dto.getTargetId());
     }
 
     @PostMapping("/batch/is-favorited")
     public List<FavoriteVo> batchIsFavorite(@Valid @RequestBody FavoriteBatchQueryDto dto) {
-        return favoriteService.batchIsFavorite(dto.getUserId(), dto.getTargetType(), dto.getTargetIds());
+        Long userId = SecurityUtil.getCurrentUserId();
+        return favoriteService.batchIsFavorite(userId, dto.getTargetType(), dto.getTargetIds());
     }
 
     @GetMapping("/status")
     public boolean isFavorite(@Valid @ModelAttribute FavoriteStatusQueryDto dto) {
-        return favoriteService.isFavorite(dto.getUserId(), dto.getTargetType(), dto.getTargetId());
+        Long userId = SecurityUtil.getCurrentUserId();
+        return favoriteService.isFavorite(userId, dto.getTargetType(), dto.getTargetId());
     }
 
     @GetMapping("/count")

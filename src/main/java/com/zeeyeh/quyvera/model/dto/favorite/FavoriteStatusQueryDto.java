@@ -20,13 +20,6 @@ public class FavoriteStatusQueryDto implements Serializable {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 收藏用户ID
-     */
-    @NotNull(message = "用户ID不能为空")
-    @Positive(message = "用户ID必须大于0")
-    private Long userId;
-
-    /**
      * 收藏目标类型
      */
     @NotNull(message = "收藏目标类型不能为空")

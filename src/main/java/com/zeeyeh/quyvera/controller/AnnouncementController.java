@@ -9,6 +9,7 @@ import com.zeeyeh.quyvera.service.AnnouncementService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -27,41 +28,49 @@ public class AnnouncementController {
         this.announcementService = announcementService;
     }
 
+    @PreAuthorize("hasAuthority('announcement:create')")
     @PostMapping
     public AnnouncementVo create(@Valid @RequestBody AnnouncementCreateDto dto) {
         return announcementService.createAnnouncement(dto);
     }
 
+    @PreAuthorize("hasAuthority('announcement:update')")
     @PostMapping("/{aid}")
     public AnnouncementVo update(@PathVariable("aid") Long announcementId, @RequestBody AnnouncementUpdateDto dto) {
         return announcementService.updateAnnouncement(announcementId, dto);
     }
 
+    @PreAuthorize("hasAuthority('announcement:delete')")
     @PostMapping("/{aid}/deletion")
     public void delete(@PathVariable("aid") Long announcementId) {
         announcementService.deleteAnnouncement(announcementId);
     }
 
+    @PreAuthorize("hasAuthority('announcement:publish')")
     @PostMapping("/{aid}/publish")
     public void publish(@PathVariable("aid") Long announcementId) {
         announcementService.publishAnnouncement(announcementId);
     }
 
+    @PreAuthorize("hasAuthority('announcement:withdraw')")
     @PostMapping("/{aid}/withdrawn")
     public void withdrawn(@PathVariable("aid") Long announcementId) {
         announcementService.withdrawnAnnouncement(announcementId);
     }
 
+    @PreAuthorize("hasAuthority('announcement:top')")
     @PostMapping("/{aid}/top")
     public void top(@PathVariable("aid") Long announcementId, @RequestParam Boolean isTop) {
         announcementService.setAnnouncementTop(announcementId, isTop);
     }
 
+    @PreAuthorize("hasAuthority('announcement:query')")
     @GetMapping
     public PageResult<AnnouncementVo> pageQuery(@Valid @ModelAttribute AnnouncementPageQueryDto dto) {
         return announcementService.pageQueryAnnouncement(dto);
     }
 
+    @PreAuthorize("hasAuthority('announcement:query')")
     @GetMapping("/{aid}")
     public AnnouncementVo detail(@PathVariable("aid") Long announcementId) {
         return announcementService.getAnnouncement(announcementId);

@@ -1,0 +1,17 @@
+package com.zeeyeh.quyvera.mapper;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.zeeyeh.quyvera.model.domain.Role;
+
+/**
+ * 角色表 Mapper接口
+ * @author Qinloren
+ * @date  2026-12-31 23:37:54
+ */
+public interface RoleMapper extends BaseMapper<Role> {
+
+}
+
+
+
+

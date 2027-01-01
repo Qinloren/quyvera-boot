@@ -5,6 +5,7 @@ import com.zeeyeh.quyvera.model.dto.comment.*;
 import com.zeeyeh.quyvera.model.vo.CommentVo;
 import com.zeeyeh.quyvera.service.CommentService;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Collection;
@@ -43,11 +44,13 @@ public class CommentController {
         commentService.deleteComment(commentId);
     }
 
+    @PreAuthorize("hasAuthority('comment:audit')")
     @PostMapping("/audit")
     public void audit(@Valid @RequestBody CommentAuditDto dto) {
         commentService.auditComment(dto);
     }
 
+    @PreAuthorize("hasAuthority('comment:audit')")
     @PostMapping("/batch-audit")
     public void batchAudit(@Valid @RequestBody Collection<@Valid CommentAuditDto> dto) {
         commentService.batchAuditComment(dto);
@@ -73,6 +76,7 @@ public class CommentController {
         return commentService.pageQueryReply(dto);
     }
 
+    @PreAuthorize("hasAuthority('comment:pending:query')")
     @GetMapping("/pending/page")
     public PageResult<CommentVo> pageQueryPending(@Valid @ModelAttribute CommentPendingPageQueryDto dto) {
         return commentService.pageQueryPending(dto);

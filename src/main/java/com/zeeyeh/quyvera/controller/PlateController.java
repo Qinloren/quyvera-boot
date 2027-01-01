@@ -9,6 +9,7 @@ import com.zeeyeh.quyvera.model.vo.PlateRelationVo;
 import com.zeeyeh.quyvera.model.vo.PlateVo;
 import com.zeeyeh.quyvera.service.PlateService;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 /**
@@ -70,6 +71,7 @@ public class PlateController {
       * @param dto 板块创建参数
      * @return 板块详情
      */
+    @PreAuthorize("hasAuthority('plate:create')")
     @PostMapping
     public PlateVo create(@Valid @RequestBody PlateCreateDto dto) {
         return plateService.createPlate(dto);
@@ -81,6 +83,7 @@ public class PlateController {
      * @param dto 板块更新参数
      * @return 更新后板块详情
      */
+    @PreAuthorize("hasAuthority('plate:update')")
     @PostMapping("/{pid}")
     public PlateVo update(@PathVariable("pid") Long plateId, @Valid @RequestBody PlateUpdateDto dto) {
         return plateService.updatePlate(plateId, dto);
@@ -90,6 +93,7 @@ public class PlateController {
      * 删除板块
      * @param plateId 板块Id
      */
+    @PreAuthorize("hasAuthority('plate:delete')")
     @PostMapping("/{pid}/deletion")
     public void delete(@PathVariable("pid") Long plateId) {
         plateService.deletePlate(plateId);

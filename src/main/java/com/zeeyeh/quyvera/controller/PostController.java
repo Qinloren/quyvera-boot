@@ -7,6 +7,7 @@ import com.zeeyeh.quyvera.model.enums.PostStatus;
 import com.zeeyeh.quyvera.model.vo.PostVo;
 import com.zeeyeh.quyvera.service.PostService;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 /**
@@ -43,11 +44,13 @@ public class PostController {
         postService.deletePost(postId);
     }
 
+    @PreAuthorize("hasAuthority('post:status:update')")
     @PostMapping("/{pid}/status")
     public PostVo updatePost(@PathVariable("pid") Long postId, @Valid PostStatus status) {
         return postService.updateStatus(postId, status);
     }
 
+    @PreAuthorize("hasAuthority('post:flag:update')")
     @PostMapping("/{pid}/flags/{type}")
     public void updatePost(@PathVariable("pid") Long postId, @PathVariable PostMetaFlagType type, @Valid Boolean status) {
         postService.updateMetaFlag(postId, type, status);

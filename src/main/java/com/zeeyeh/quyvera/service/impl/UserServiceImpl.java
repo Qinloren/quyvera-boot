@@ -3,16 +3,22 @@ package com.zeeyeh.quyvera.service.impl;
 import cn.hutool.core.date.DateUtil;
 import cn.hutool.core.lang.Snowflake;
 import cn.hutool.core.util.StrUtil;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.zeeyeh.quyvera.convert.UserConvert;
 import com.zeeyeh.quyvera.event.UserSecurityChangedEvent;
+import com.zeeyeh.quyvera.mapper.RoleMapper;
 import com.zeeyeh.quyvera.mapper.UserMapper;
+import com.zeeyeh.quyvera.mapper.UserRoleMapper;
 import com.zeeyeh.quyvera.model.constant.ErrorCode;
+import com.zeeyeh.quyvera.model.domain.Role;
 import com.zeeyeh.quyvera.model.domain.User;
+import com.zeeyeh.quyvera.model.domain.UserRole;
 import com.zeeyeh.quyvera.model.domain.ref.UserRef;
 import com.zeeyeh.quyvera.model.dto.auth.UserCreateDto;
 import com.zeeyeh.quyvera.model.dto.auth.UserRegisterDto;
 import com.zeeyeh.quyvera.model.dto.auth.UserUpdateDto;
+import com.zeeyeh.quyvera.model.enums.RoleStatus;
 import com.zeeyeh.quyvera.model.enums.UserStatus;
 import com.zeeyeh.quyvera.model.vo.UserVo;
 import com.zeeyeh.quyvera.service.UserService;
@@ -40,12 +46,16 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     private final Snowflake snowflake;
     private final PasswordEncoder passwordEncoder;
     private final ApplicationEventPublisher applicationEventPublisher;
+    private final RoleMapper roleMapper;
+    private final UserRoleMapper userRoleMapper;
 
-    public UserServiceImpl(UserConvert userConvert, Snowflake snowflake, PasswordEncoder passwordEncoder, ApplicationEventPublisher applicationEventPublisher) {
+    public UserServiceImpl(UserConvert userConvert, Snowflake snowflake, PasswordEncoder passwordEncoder, ApplicationEventPublisher applicationEventPublisher, RoleMapper roleMapper, UserRoleMapper userRoleMapper) {
         this.userConvert = userConvert;
         this.snowflake = snowflake;
         this.passwordEncoder = passwordEncoder;
         this.applicationEventPublisher = applicationEventPublisher;
+        this.roleMapper = roleMapper;
+        this.userRoleMapper = userRoleMapper;
     }
 
     @Override
@@ -60,6 +70,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         user.setCreateTime(OffsetDateTime.now());
         user.setUpdateTime(OffsetDateTime.now());
         BusinessAsserts.check(!this.save(user), ErrorCode.USER_CREATE_FAILED);
+        assignDefaultUserRole(user.getId());
         return userConvert.toVo(user);
     }
 
@@ -85,6 +96,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         user.setCreateTime(OffsetDateTime.now());
         user.setUpdateTime(OffsetDateTime.now());
         BusinessAsserts.check(!this.save(user), ErrorCode.USER_CREATE_FAILED);
+        assignDefaultUserRole(user.getId());
         return userConvert.toVo(user);
     }
 
@@ -214,5 +226,26 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         return StrUtil.isNotBlank(email) && this.lambdaQuery()
                 .eq(User::getEmail, email)
                 .exists();
+    }
+
+
+    /**
+     * 为新用户分配默认普通用户角色
+     * @param userId 用户Id
+     */
+    private void assignDefaultUserRole(Long userId) {
+        Role userRole = roleMapper.selectOne(new LambdaQueryWrapper<Role>().eq(Role::getCode, "USER").eq(Role::getStatus, RoleStatus.ACTIVE));
+        if (userRole == null) {
+            throw new IllegalStateException("默认普通用户角色不存在或未启用");
+        }
+        UserRole userRoleRelation = new UserRole();
+        userRoleRelation.setId(snowflake.nextId());
+        userRoleRelation.setUserId(userId);
+        userRoleRelation.setRoleId(userRole.getId());
+        userRoleRelation.setCreateBy(null);
+        userRoleRelation.setCreateTime(OffsetDateTime.now());
+        if (userRoleMapper.insert(userRoleRelation) != 1) {
+            throw new IllegalStateException("默认普通用户角色分配失败");
+        }
     }
 }

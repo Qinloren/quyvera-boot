@@ -12,6 +12,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -37,6 +38,7 @@ public class PluginLogController {
      * @param id 日志Id
      * @return 日志详情
      */
+    @PreAuthorize("hasAuthority('plugin:log:query')")
     @GetMapping("/{id}")
     public PluginLogVo getLog(@PathVariable @Positive Long id) {
         return pluginLogService.getLog(id);
@@ -48,6 +50,7 @@ public class PluginLogController {
      * @param dto 查询条件
      * @return 分页结果
      */
+    @PreAuthorize("hasAuthority('plugin:log:query')")
     @GetMapping("/page")
     public PageResult<PluginLogVo> pageQuery(@Valid @ModelAttribute PluginLogPageQueryDto dto) {
         return pluginLogService.pageQuery(dto);
@@ -59,6 +62,7 @@ public class PluginLogController {
      * @param traceId 链路Id
      * @return 日志列表
      */
+    @PreAuthorize("hasAuthority('plugin:log:query')")
     @GetMapping("/traces/{tid}")
     public List<PluginLogVo> listByTraceId(@PathVariable("tid") @NotBlank @Size(max = 64) String traceId) {
         return pluginLogService.listByTraceId(traceId);
@@ -69,6 +73,7 @@ public class PluginLogController {
      *
      * @return 队列运行状态
      */
+    @PreAuthorize("hasAuthority('plugin:log:queue:query')")
     @GetMapping("/queue/status")
     public PluginLogQueueStatusVo getQueueStatus() {
         return new PluginLogQueueStatusVo(logSink.getPendingCount(), logSink.getDroppedCount(), logSink.getFailedCount());
@@ -80,6 +85,7 @@ public class PluginLogController {
      * @param dto 清理条件
      * @return 清理数量
      */
+    @PreAuthorize("hasAuthority('plugin:log:clean')")
     @PostMapping("/clean")
     public long cleanExpiredLogs(@Valid @RequestBody PluginLogCleanDto dto) {
         return pluginLogService.cleanExpiredLogs(dto.getBeforeTime());
