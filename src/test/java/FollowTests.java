@@ -1,7 +1,7 @@
 import com.zeeyeh.quyvera.Application;
 import com.zeeyeh.quyvera.model.domain.PageResult;
-import com.zeeyeh.quyvera.model.dto.auth.UserCreateDto;
 import com.zeeyeh.quyvera.model.dto.follow.FollowPageQueryDto;
+import com.zeeyeh.quyvera.model.dto.user.UserCreateDto;
 import com.zeeyeh.quyvera.model.enums.UserStatus;
 import com.zeeyeh.quyvera.model.vo.FollowUserVo;
 import com.zeeyeh.quyvera.model.vo.UserVo;

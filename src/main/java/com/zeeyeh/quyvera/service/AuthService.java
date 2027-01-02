@@ -1,7 +1,7 @@
 package com.zeeyeh.quyvera.service;
 
 import com.zeeyeh.quyvera.model.dto.auth.LoginDto;
-import com.zeeyeh.quyvera.model.dto.auth.UserRegisterDto;
+import com.zeeyeh.quyvera.model.dto.user.UserRegisterDto;
 import com.zeeyeh.quyvera.model.vo.LoginVo;
 import com.zeeyeh.quyvera.model.vo.RegisterVo;
 

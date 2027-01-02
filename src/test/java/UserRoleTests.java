@@ -8,7 +8,7 @@ import com.zeeyeh.quyvera.model.constant.ErrorCode;
 import com.zeeyeh.quyvera.model.domain.Role;
 import com.zeeyeh.quyvera.model.domain.User;
 import com.zeeyeh.quyvera.model.domain.UserRole;
-import com.zeeyeh.quyvera.model.dto.auth.UserCreateDto;
+import com.zeeyeh.quyvera.model.dto.user.UserCreateDto;
 import com.zeeyeh.quyvera.model.enums.RoleStatus;
 import com.zeeyeh.quyvera.model.enums.UserStatus;
 import com.zeeyeh.quyvera.model.vo.RoleVo;

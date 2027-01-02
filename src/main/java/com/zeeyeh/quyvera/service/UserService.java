@@ -1,11 +1,13 @@
 package com.zeeyeh.quyvera.service;
 
 import com.baomidou.mybatisplus.spring.service.IService;
+import com.zeeyeh.quyvera.model.domain.PageResult;
 import com.zeeyeh.quyvera.model.domain.User;
 import com.zeeyeh.quyvera.model.domain.ref.UserRef;
-import com.zeeyeh.quyvera.model.dto.auth.UserCreateDto;
-import com.zeeyeh.quyvera.model.dto.auth.UserRegisterDto;
-import com.zeeyeh.quyvera.model.dto.auth.UserUpdateDto;
+import com.zeeyeh.quyvera.model.dto.user.UserCreateDto;
+import com.zeeyeh.quyvera.model.dto.user.UserPageQueryDto;
+import com.zeeyeh.quyvera.model.dto.user.UserRegisterDto;
+import com.zeeyeh.quyvera.model.dto.user.UserUpdateDto;
 import com.zeeyeh.quyvera.model.vo.UserVo;
 
 import java.util.Collection;
@@ -105,4 +107,12 @@ public interface UserService extends IService<User> {
      * @return 是否可用
      */
     boolean existsByEmail(String email);
+
+    /**
+     * 分页查询用户
+     *
+     * @param dto 分页查询参数
+     * @return 用户分页结果
+     */
+    PageResult<UserVo> pageQuery(UserPageQueryDto dto);
 }

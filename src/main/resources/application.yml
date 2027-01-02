@@ -95,3 +95,4 @@ quyvera:
       verify-url: ${APP_CAPTCHA_VERIFY_URL:https://challenges.cloudflare.com/turnstile/v0/siteverify}
       expected-hostname: ${APP_CAPTCHA_EXPECTED_HOSTNAME:}
       login-required-after-ip-attempts: ${APP_CAPTCHA_LOGIN_THRESHOLD:5}
+    bootstrap-super-admin-username: ${APP_SUPER_ADMIN_USERNAME:admin}

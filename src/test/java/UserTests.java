@@ -1,5 +1,5 @@
 import com.zeeyeh.quyvera.Application;
-import com.zeeyeh.quyvera.model.dto.auth.UserCreateDto;
+import com.zeeyeh.quyvera.model.dto.user.UserCreateDto;
 import com.zeeyeh.quyvera.model.enums.UserStatus;
 import com.zeeyeh.quyvera.model.vo.UserVo;
 import com.zeeyeh.quyvera.service.UserService;

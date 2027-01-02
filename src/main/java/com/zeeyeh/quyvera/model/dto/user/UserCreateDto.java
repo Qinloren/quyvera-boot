@@ -1,4 +1,4 @@
-package com.zeeyeh.quyvera.model.dto.auth;
+package com.zeeyeh.quyvera.model.dto.user;
 
 import com.zeeyeh.quyvera.model.domain.User;
 import com.zeeyeh.quyvera.model.enums.UserStatus;

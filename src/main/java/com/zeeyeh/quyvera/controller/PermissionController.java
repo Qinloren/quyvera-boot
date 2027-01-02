@@ -7,13 +7,10 @@ import com.zeeyeh.quyvera.model.dto.permission.PermissionPageQueryDto;
 import com.zeeyeh.quyvera.model.dto.permission.PermissionUpdateDto;
 import com.zeeyeh.quyvera.model.vo.PermissionVo;
 import com.zeeyeh.quyvera.service.PermissionService;
-import com.zeeyeh.quyvera.util.SecurityUtil;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 /**
  * 权限表 Controller接口
@@ -36,16 +33,6 @@ public class PermissionController {
     @GetMapping
     public PageResult<PermissionVo> pageQuery(@Valid @ModelAttribute PermissionPageQueryDto dto) {
         return permissionService.pageQuery(dto);
-    }
-
-    /**
-     * 获取当前登录用户的权限编码
-     * @return 权限编码集合
-     */
-    @GetMapping("/me/permissions")
-    public List<String> myPermissions() {
-        Long userId = SecurityUtil.getCurrentUserId();
-        return permissionService.listEnabledPermissionCodesByUserId(userId);
     }
 
     /**

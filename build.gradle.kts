@@ -89,6 +89,7 @@ tasks.named<JavaExec>("bootRun") {
     doFirst {
         val envFile = rootProject.file(".env")
         if (envFile.exists()) {
+            environment.forEach { (k, v) -> if (k.contains("DB")) logger.lifecycle("ENV $k=$v") }
             envFile.readLines(Charsets.UTF_8)
                 .map{ it.trim() }
                 .filter {

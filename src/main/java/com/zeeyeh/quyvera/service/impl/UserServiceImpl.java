@@ -4,6 +4,8 @@ import cn.hutool.core.date.DateUtil;
 import cn.hutool.core.lang.Snowflake;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.zeeyeh.quyvera.convert.UserConvert;
 import com.zeeyeh.quyvera.event.UserSecurityChangedEvent;
@@ -11,18 +13,22 @@ import com.zeeyeh.quyvera.mapper.RoleMapper;
 import com.zeeyeh.quyvera.mapper.UserMapper;
 import com.zeeyeh.quyvera.mapper.UserRoleMapper;
 import com.zeeyeh.quyvera.model.constant.ErrorCode;
+import com.zeeyeh.quyvera.model.domain.PageResult;
 import com.zeeyeh.quyvera.model.domain.Role;
 import com.zeeyeh.quyvera.model.domain.User;
 import com.zeeyeh.quyvera.model.domain.UserRole;
 import com.zeeyeh.quyvera.model.domain.ref.UserRef;
-import com.zeeyeh.quyvera.model.dto.auth.UserCreateDto;
-import com.zeeyeh.quyvera.model.dto.auth.UserRegisterDto;
-import com.zeeyeh.quyvera.model.dto.auth.UserUpdateDto;
+import com.zeeyeh.quyvera.model.dto.user.UserCreateDto;
+import com.zeeyeh.quyvera.model.dto.user.UserPageQueryDto;
+import com.zeeyeh.quyvera.model.dto.user.UserRegisterDto;
+import com.zeeyeh.quyvera.model.dto.user.UserUpdateDto;
 import com.zeeyeh.quyvera.model.enums.RoleStatus;
 import com.zeeyeh.quyvera.model.enums.UserStatus;
 import com.zeeyeh.quyvera.model.vo.UserVo;
 import com.zeeyeh.quyvera.service.UserService;
 import com.zeeyeh.quyvera.util.BusinessAsserts;
+import com.zeeyeh.quyvera.util.query.SortQuery;
+import com.zeeyeh.quyvera.util.query.TimeRangeQuery;
 import com.zeeyeh.quyvera.util.query.UserRefQuery;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -32,6 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -48,6 +55,14 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     private final ApplicationEventPublisher applicationEventPublisher;
     private final RoleMapper roleMapper;
     private final UserRoleMapper userRoleMapper;
+    /**
+     * 用户分页排序字段映射
+     */
+    private final Map<String, SFunction<User, ?>> sortFields = Map.of(
+            "createTime", User::getCreateTime,
+            "updateTime", User::getUpdateTime,
+            "lastLoginTime", User::getLastLoginTime
+    );
 
     public UserServiceImpl(UserConvert userConvert, Snowflake snowflake, PasswordEncoder passwordEncoder, ApplicationEventPublisher applicationEventPublisher, RoleMapper roleMapper, UserRoleMapper userRoleMapper) {
         this.userConvert = userConvert;
@@ -247,5 +262,36 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         if (userRoleMapper.insert(userRoleRelation) != 1) {
             throw new IllegalStateException("默认普通用户角色分配失败");
         }
+    }
+
+
+    @Override
+    public PageResult<UserVo> pageQuery(UserPageQueryDto dto) {
+        Page<User> userPage = new Page<>(dto.getPageNumber(), dto.getPageSize());
+        LambdaQueryWrapper<User> queryWrapper = new LambdaQueryWrapper<>();
+        String keyword = StrUtil.trim(dto.getKeyword());
+        queryWrapper.and(StrUtil.isNotBlank(keyword), wrapper ->
+                wrapper.like(User::getUsername, keyword).or()
+                        .like(User::getEmail, keyword).or()
+                        .like(User::getPhone, keyword)
+        );
+        queryWrapper.eq(dto.getStatus() != null, User::getStatus, dto.getStatus());
+        queryWrapper.eq(dto.getEmailVerified() != null, User::getEmailVerified, dto.getEmailVerified());
+        TimeRangeQuery.applyTimeRange(queryWrapper, User::getCreateTime, dto.getCreateTimeRange());
+        SortQuery.applySort(queryWrapper, dto.getSort(), dto.getOrder(), sortFields);
+        queryWrapper.orderByAsc(User::getId);
+        Page<User> page = this.page(userPage, queryWrapper);
+        List<UserVo> records = userConvert.toVoList(page.getRecords());
+        return new PageResult<>(
+                records,
+                page.getCurrent(),
+                page.getSize(),
+                page.getTotal(),
+                page.getPages(),
+                page.getCurrent() == 1,
+                page.getCurrent() >= page.getPages(),
+                page.hasPrevious(),
+                page.hasNext()
+        );
     }
 }

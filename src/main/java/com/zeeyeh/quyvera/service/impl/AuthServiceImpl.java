@@ -3,7 +3,7 @@ package com.zeeyeh.quyvera.service.impl;
 import com.zeeyeh.quyvera.convert.UserConvert;
 import com.zeeyeh.quyvera.model.domain.SecurityUser;
 import com.zeeyeh.quyvera.model.dto.auth.LoginDto;
-import com.zeeyeh.quyvera.model.dto.auth.UserRegisterDto;
+import com.zeeyeh.quyvera.model.dto.user.UserRegisterDto;
 import com.zeeyeh.quyvera.model.vo.LoginVo;
 import com.zeeyeh.quyvera.model.vo.RegisterVo;
 import com.zeeyeh.quyvera.model.vo.UserVo;

@@ -5,7 +5,7 @@ import com.zeeyeh.quyvera.mapper.RoleMapper;
 import com.zeeyeh.quyvera.mapper.RolePermissionMapper;
 import com.zeeyeh.quyvera.mapper.UserRoleMapper;
 import com.zeeyeh.quyvera.model.domain.*;
-import com.zeeyeh.quyvera.model.dto.auth.UserCreateDto;
+import com.zeeyeh.quyvera.model.dto.user.UserCreateDto;
 import com.zeeyeh.quyvera.model.enums.PermissionSourceType;
 import com.zeeyeh.quyvera.model.enums.PermissionStatus;
 import com.zeeyeh.quyvera.model.enums.RoleStatus;

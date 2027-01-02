@@ -1,4 +1,4 @@
-package com.zeeyeh.quyvera.model.dto.auth;
+package com.zeeyeh.quyvera.model.dto.user;
 
 import jakarta.validation.constraints.*;
 import lombok.Data;
