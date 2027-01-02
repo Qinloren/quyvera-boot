@@ -120,7 +120,8 @@ public class SystemRoleInitializeRunnerHandler implements ApplicationRunner {
             "plugin:config:reload",
             "plugin:log:query",
             "plugin:log:queue:query",
-            "plugin:log:clean"
+            "plugin:log:clean",
+            "dashboard:query"
     );
 
     /**

@@ -91,7 +91,8 @@ public class SystemPermissionInitializeRunnerHandler implements ApplicationRunne
             new PermissionDefinition("plugin:config:reload", "重载插件配置", "插件配置管理", "plugin", 130),
             new PermissionDefinition("plugin:log:query", "查询插件日志", "插件日志管理", "plugin", 140),
             new PermissionDefinition("plugin:log:queue:query", "查询插件日志队列状态", "插件日志管理", "plugin", 150),
-            new PermissionDefinition("plugin:log:clean", "清理插件日志", "插件日志管理", "plugin", 160)
+            new PermissionDefinition("plugin:log:clean", "清理插件日志", "插件日志管理", "plugin", 160),
+            new PermissionDefinition("dashboard:query", "查询工作台", "工作台", "dashboard", 10)
     );
 
     @Override
