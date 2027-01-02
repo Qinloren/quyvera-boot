@@ -1,5 +1,7 @@
 package com.zeeyeh.quyvera.model.vo;
 
+import com.zeeyeh.quyvera.annotations.JsonId;
+import com.zeeyeh.quyvera.annotations.JsonTimestamp;
 import com.zeeyeh.quyvera.model.enums.PostStatus;
 import lombok.Data;
 
@@ -16,16 +18,19 @@ public class PostVo {
     /**
      * 帖子Id
      */
+    @JsonId
     private Long id;
 
     /**
      * 作者Id
      */
+    @JsonId
     private Long userId;
 
     /**
      * 板块Id
      */
+    @JsonId
     private Long plateId;
 
     /**
@@ -46,6 +51,7 @@ public class PostVo {
     /**
      * 帖子类型Id
      */
+    @JsonId
     private Long postTypeId;
 
     /**
@@ -91,11 +97,13 @@ public class PostVo {
     /**
      * 创建时间
      */
+    @JsonTimestamp
     private OffsetDateTime createTime;
 
     /**
      * 更新时间
      */
+    @JsonTimestamp
     private OffsetDateTime updateTime;
 
     /**

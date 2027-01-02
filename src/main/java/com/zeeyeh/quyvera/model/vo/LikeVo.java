@@ -1,5 +1,7 @@
 package com.zeeyeh.quyvera.model.vo;
 
+import com.zeeyeh.quyvera.annotations.JsonId;
+import com.zeeyeh.quyvera.annotations.JsonTimestamp;
 import com.zeeyeh.quyvera.model.enums.LikeTargetType;
 import lombok.Data;
 
@@ -16,11 +18,13 @@ public class LikeVo {
     /**
      * 点赞Id
      */
+    @JsonId
     private Long id;
 
     /**
      * 点赞者Id
      */
+    @JsonId
     private Long userId;
 
     /**
@@ -31,10 +35,12 @@ public class LikeVo {
     /**
      * 目标Id
      */
+    @JsonId
     private Long targetId;
 
     /**
      * 创建时间
      */
+    @JsonTimestamp
     private OffsetDateTime createTime;
 }

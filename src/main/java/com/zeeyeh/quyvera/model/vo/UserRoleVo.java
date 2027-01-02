@@ -1,5 +1,6 @@
 package com.zeeyeh.quyvera.model.vo;
 
+import com.zeeyeh.quyvera.annotations.JsonId;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -19,21 +20,25 @@ public class UserRoleVo {
     /**
      * 记录Id
      */
+    @JsonId
     private Long id;
 
     /**
      * 用户Id
      */
+    @JsonId
     private Long userId;
 
     /**
      * 角色Id
      */
+    @JsonId
     private Long roleId;
 
     /**
      * 分配者Id
      */
+    @JsonId
     private Long createBy;
 
     /**

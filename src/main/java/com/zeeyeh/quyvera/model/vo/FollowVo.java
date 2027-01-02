@@ -1,5 +1,7 @@
 package com.zeeyeh.quyvera.model.vo;
 
+import com.zeeyeh.quyvera.annotations.JsonId;
+import com.zeeyeh.quyvera.annotations.JsonTimestamp;
 import lombok.Data;
 
 import java.io.Serializable;
@@ -16,20 +18,24 @@ public class FollowVo implements Serializable {
     /**
      * 关注Id
      */
+    @JsonId
     private Long id;
 
     /**
      * 关注者
      */
+    @JsonId
     private Long userId;
 
     /**
      * 被关注者
      */
+    @JsonId
     private Long followUserId;
 
     /**
      * 创建时间
      */
+    @JsonTimestamp
     private OffsetDateTime createTime;
 }

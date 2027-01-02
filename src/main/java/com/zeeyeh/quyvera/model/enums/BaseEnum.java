@@ -1,6 +1,7 @@
 package com.zeeyeh.quyvera.model.enums;
 
 import cn.hutool.core.util.StrUtil;
+import com.fasterxml.jackson.annotation.JsonValue;
 
 import java.util.Arrays;
 
@@ -12,6 +13,7 @@ public interface BaseEnum {
     /**
      * 获取枚举int值
      */
+    @JsonValue
     Integer getValue();
 
     /**

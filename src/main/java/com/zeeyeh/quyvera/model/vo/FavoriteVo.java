@@ -1,5 +1,7 @@
 package com.zeeyeh.quyvera.model.vo;
 
+import com.zeeyeh.quyvera.annotations.JsonId;
+import com.zeeyeh.quyvera.annotations.JsonTimestamp;
 import com.zeeyeh.quyvera.model.enums.FavoriteTargetType;
 import lombok.Data;
 
@@ -21,11 +23,13 @@ public class FavoriteVo implements Serializable {
     /**
      * 收藏Id
      */
+    @JsonId
     private Long id;
 
     /**
      * 收藏者Id
      */
+    @JsonId
     private Long userId;
 
     /**
@@ -36,10 +40,12 @@ public class FavoriteVo implements Serializable {
     /**
      * 目标Id
      */
+    @JsonId
     private Long targetId;
 
     /**
      * 创建时间
      */
+    @JsonTimestamp
     private OffsetDateTime createTime;
 }

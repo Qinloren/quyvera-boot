@@ -1,5 +1,7 @@
 package com.zeeyeh.quyvera.model.vo;
 
+import com.zeeyeh.quyvera.annotations.JsonId;
+import com.zeeyeh.quyvera.annotations.JsonTimestamp;
 import com.zeeyeh.quyvera.model.enums.NotificationTargetType;
 import com.zeeyeh.quyvera.model.enums.NotificationType;
 import lombok.AllArgsConstructor;
@@ -18,16 +20,19 @@ public class NotificationVo {
     /**
      * 通知Id
      */
+    @JsonId
     private Long id;
 
     /**
      * 接收者Id
      */
+    @JsonId
     private Long receiverId;
 
     /**
      * 发布者Id
      */
+    @JsonId
     private Long senderId;
 
     /**
@@ -43,11 +48,13 @@ public class NotificationVo {
     /**
      * 关联目标Id
      */
+    @JsonId
     private Long targetId;
 
     /**
      * 关联帖子Id
      */
+    @JsonId
     private Long postId;
 
     /**
@@ -63,10 +70,12 @@ public class NotificationVo {
     /**
      * 阅读时间
      */
+    @JsonTimestamp
     private OffsetDateTime readTime;
 
     /**
      * 创建时间
      */
+    @JsonTimestamp
     private OffsetDateTime createTime;
 }

@@ -1,6 +1,8 @@
 package com.zeeyeh.quyvera.model.vo;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.zeeyeh.quyvera.annotations.JsonId;
+import com.zeeyeh.quyvera.annotations.JsonTimestamp;
 import com.zeeyeh.quyvera.model.enums.PluginLogLevel;
 import com.zeeyeh.quyvera.model.enums.PluginLogSource;
 import com.zeeyeh.quyvera.model.enums.PluginLogType;
@@ -21,6 +23,7 @@ public class PluginLogVo {
     /**
      * 日志主键ID
      */
+    @JsonId
     private Long id;
 
     /**
@@ -61,6 +64,7 @@ public class PluginLogVo {
     /**
      * 操作者用户ID
      */
+    @JsonId
     private Long operatorId;
 
     /**
@@ -86,5 +90,6 @@ public class PluginLogVo {
     /**
      * 日志创建时间
      */
+    @JsonTimestamp
     private OffsetDateTime createTime;
 }

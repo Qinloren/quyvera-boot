@@ -1,5 +1,6 @@
 package com.zeeyeh.quyvera.model.vo;
 
+import com.zeeyeh.quyvera.annotations.JsonTimestamp;
 import lombok.Data;
 
 import java.time.OffsetDateTime;
@@ -25,6 +26,7 @@ public class PlateMetaVo {
     /**
      * 最后发帖时间
      */
+    @JsonTimestamp
     private OffsetDateTime lastPostTime;
 
     /**

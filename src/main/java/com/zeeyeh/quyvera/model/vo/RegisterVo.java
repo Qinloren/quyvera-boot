@@ -1,5 +1,7 @@
 package com.zeeyeh.quyvera.model.vo;
 
+import com.zeeyeh.quyvera.annotations.JsonId;
+import com.zeeyeh.quyvera.annotations.JsonTimestamp;
 import com.zeeyeh.quyvera.model.enums.UserStatus;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -15,6 +17,7 @@ public class RegisterVo {
     /**
      * 用户Id
      */
+    @JsonId
     private Long id;
 
     /**
@@ -50,6 +53,7 @@ public class RegisterVo {
     /**
      * 最后登录时间
      */
+    @JsonTimestamp
     private OffsetDateTime lastLoginTime;
 
     /**
@@ -60,10 +64,12 @@ public class RegisterVo {
     /**
      * 创建时间
      */
+    @JsonTimestamp
     private OffsetDateTime createTime;
 
     /**
      * 更新时间
      */
+    @JsonTimestamp
     private OffsetDateTime updateTime;
 }

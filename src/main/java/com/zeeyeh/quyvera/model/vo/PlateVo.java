@@ -1,5 +1,7 @@
 package com.zeeyeh.quyvera.model.vo;
 
+import com.zeeyeh.quyvera.annotations.JsonId;
+import com.zeeyeh.quyvera.annotations.JsonTimestamp;
 import com.zeeyeh.quyvera.model.enums.PlateStatus;
 import lombok.Data;
 
@@ -16,11 +18,13 @@ public class PlateVo {
     /**
      * 板块Id
      */
+    @JsonId
     private Long id;
 
     /**
      * 父板块Id,0=顶级
      */
+    @JsonId
     private Long parentId;
 
     /**
@@ -61,10 +65,12 @@ public class PlateVo {
     /**
      * 创建时间
      */
+    @JsonTimestamp
     private OffsetDateTime createTime;
 
     /**
      * 更新时间
      */
+    @JsonTimestamp
     private OffsetDateTime updateTime;
 }

@@ -1,5 +1,6 @@
 package com.zeeyeh.quyvera.model.dto;
 
+import com.zeeyeh.quyvera.annotations.JsonTimestamp;
 import jakarta.validation.constraints.AssertTrue;
 import lombok.Data;
 
@@ -15,11 +16,13 @@ public class TimeRangeDto {
     /**
      * 开始时间
      */
+    @JsonTimestamp
     private OffsetDateTime startTime;
 
     /**
      * 结束时间
      */
+    @JsonTimestamp
     private OffsetDateTime endTime;
 
     /**

@@ -1,5 +1,7 @@
 package com.zeeyeh.quyvera.model.vo;
 
+import com.zeeyeh.quyvera.annotations.JsonId;
+import com.zeeyeh.quyvera.annotations.JsonTimestamp;
 import com.zeeyeh.quyvera.model.enums.PluginStatus;
 import lombok.Data;
 
@@ -17,6 +19,7 @@ public class PluginVo {
     /**
      * 插件Id
      */
+    @JsonId
     private Long id;
 
     /**
@@ -67,6 +70,7 @@ public class PluginVo {
     /**
      * 安装者Id
      */
+    @JsonId
     private Long installerId;
 
     /**
@@ -77,10 +81,12 @@ public class PluginVo {
     /**
      * 创建时间
      */
+    @JsonTimestamp
     private OffsetDateTime createTime;
 
     /**
      * 更新时间
      */
+    @JsonTimestamp
     private OffsetDateTime updateTime;
 }

@@ -1,5 +1,7 @@
 package com.zeeyeh.quyvera.model.vo;
 
+import com.zeeyeh.quyvera.annotations.JsonId;
+import com.zeeyeh.quyvera.annotations.JsonTimestamp;
 import com.zeeyeh.quyvera.model.enums.PermissionSourceType;
 import com.zeeyeh.quyvera.model.enums.PermissionStatus;
 import lombok.AllArgsConstructor;
@@ -20,6 +22,7 @@ public class PermissionVo {
     /**
      * 权限Id
      */
+    @JsonId
     private Long id;
 
     /**
@@ -65,11 +68,13 @@ public class PermissionVo {
     /**
      * 创建时间
      */
+    @JsonTimestamp
     private OffsetDateTime createTime;
 
     /**
      * 更新时间
      */
+    @JsonTimestamp
     private OffsetDateTime updateTime;
 
     /**

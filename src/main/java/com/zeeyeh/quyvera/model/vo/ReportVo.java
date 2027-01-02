@@ -1,5 +1,7 @@
 package com.zeeyeh.quyvera.model.vo;
 
+import com.zeeyeh.quyvera.annotations.JsonId;
+import com.zeeyeh.quyvera.annotations.JsonTimestamp;
 import com.zeeyeh.quyvera.model.enums.ReportReasonType;
 import com.zeeyeh.quyvera.model.enums.ReportStatus;
 import com.zeeyeh.quyvera.model.enums.ReportTargetType;
@@ -18,6 +20,7 @@ public class ReportVo {
     /**
      * 举报记录ID
      */
+    @JsonId
     private Long id;
 
     /**
@@ -28,6 +31,7 @@ public class ReportVo {
     /**
      * 被举报对象ID
      */
+    @JsonId
     private Long targetId;
 
     /**
@@ -53,10 +57,12 @@ public class ReportVo {
     /**
      * 审核时间
      */
+    @JsonTimestamp
     private OffsetDateTime handledTime;
 
     /**
      * 举报时间
      */
+    @JsonTimestamp
     private OffsetDateTime createTime;
 }

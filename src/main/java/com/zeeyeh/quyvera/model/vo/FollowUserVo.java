@@ -1,5 +1,6 @@
 package com.zeeyeh.quyvera.model.vo;
 
+import com.zeeyeh.quyvera.annotations.JsonTimestamp;
 import lombok.Data;
 
 import java.time.OffsetDateTime;
@@ -20,6 +21,7 @@ public class FollowUserVo {
     /**
      * 关注时间
      */
+    @JsonTimestamp
     private OffsetDateTime followTime;
 
     /**

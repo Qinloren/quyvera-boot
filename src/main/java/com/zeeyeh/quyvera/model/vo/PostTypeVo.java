@@ -1,6 +1,8 @@
 package com.zeeyeh.quyvera.model.vo;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.zeeyeh.quyvera.annotations.JsonId;
+import com.zeeyeh.quyvera.annotations.JsonTimestamp;
 
 import java.time.OffsetDateTime;
 
@@ -13,6 +15,7 @@ public class PostTypeVo {
     /**
      * 类型Id
      */
+    @JsonId
     private Long id;
 
     /**
@@ -53,10 +56,12 @@ public class PostTypeVo {
     /**
      * 创建时间
      */
+    @JsonTimestamp
     private OffsetDateTime createTime;
 
     /**
      * 更新时间
      */
+    @JsonTimestamp
     private OffsetDateTime updateTime;
 }

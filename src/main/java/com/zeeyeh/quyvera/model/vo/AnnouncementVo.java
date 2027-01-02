@@ -1,5 +1,7 @@
 package com.zeeyeh.quyvera.model.vo;
 
+import com.zeeyeh.quyvera.annotations.JsonId;
+import com.zeeyeh.quyvera.annotations.JsonTimestamp;
 import com.zeeyeh.quyvera.model.enums.AnnouncementStatus;
 import lombok.Data;
 
@@ -16,6 +18,7 @@ public class AnnouncementVo {
     /**
      * 公告Id
      */
+    @JsonId
     private Long id;
 
     /**
@@ -41,21 +44,25 @@ public class AnnouncementVo {
     /**
      * 发布者Id
      */
+    @JsonId
     private Long userId;
 
     /**
      * 发布时间
      */
+    @JsonTimestamp
     private OffsetDateTime publishedTime;
 
     /**
      * 创建时间
      */
+    @JsonTimestamp
     private OffsetDateTime createTime;
 
     /**
      * 更新时间
      */
+    @JsonTimestamp
     private OffsetDateTime updateTime;
 
     /**
